@@ -681,7 +681,7 @@ $('importFile').onchange = async e => {
 // if the file changed in between (409/422): then fetch, merge and try again.
 const SYNC_KEY = 'chessTraining.sync', BASE_KEY = 'chessTraining.syncBase', DIRTY_KEY = 'chessTraining.syncDirty';
 let syncCfg = JSON.parse(localStorage.getItem(SYNC_KEY) || 'null');
-const sync = { busy: false, again: false, timer: null, last: 0, error: '', dirty: localStorage.getItem(DIRTY_KEY) === '1' };
+const sync = { busy: false, again: false, timer: null, last: 0, error: '', fails: 0, dirty: localStorage.getItem(DIRTY_KEY) === '1' };
 const DEVICE = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 'phone' : 'desktop';
 
 function setDirty(v) { sync.dirty = v; v ? localStorage.setItem(DIRTY_KEY, '1') : localStorage.removeItem(DIRTY_KEY); }
@@ -700,11 +700,16 @@ async function gh(method, body) {
   let res;
   try {
     res = await fetch(url, { method, cache: 'no-store', headers: Object.assign({ Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json' }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
-  } catch { throw new Error('offline or GitHub not reachable'); }
+  } catch { throw tempError('offline or GitHub not reachable'); }
   return res;
 }
-async function ghError(res) {
+// Server errors (5xx) and network failures are usually temporary: retry on a timer, with growing gaps.
+// Safe even if a "failed" write did land: every retry reads and merges again before writing.
+const RETRY_MS = [5000, 15000, 60000, 300000];
+const tempError = msg => Object.assign(new Error(msg), { temporary: true });
+async function ghError(res, doing) {
   const msg = await res.json().then(j => j.message || '').catch(() => '');
+  if (res.status >= 500) return tempError(`GitHub server error ${res.status} while ${doing}${msg ? ': ' + msg : ''}`);
   if (res.status === 401) return new Error('token invalid or expired');
   if (res.status === 403) return new Error(/rate limit/i.test(msg) ? 'GitHub rate limit, try again later' : 'token has no write access to this repo');
   if (res.status === 404) return new Error('repo not found, or the token has no access to it');
@@ -721,7 +726,7 @@ async function ghRead() {
     if (!repoRes || !repoRes.ok) throw new Error('repo not found, or the token has no access to it');
     return null;
   }
-  if (!res.ok) throw await ghError(res);
+  if (!res.ok) throw await ghError(res, 'loading');
   const j = await res.json();
   if (!j.content) throw new Error('data file too large for the GitHub contents API (> 1 MB)');
   return { sha: j.sha, data: JSON.parse(b64dec(j.content)) };
@@ -749,7 +754,7 @@ async function syncNow() {
           ...(remote ? { sha: remote.sha } : {}),
         });
         if ((res.status === 409 || res.status === 422) && attempt < 3) continue; // changed meanwhile: merge again
-        if (!res.ok) throw await ghError(res);
+        if (!res.ok) throw await ghError(res, 'saving');
       }
       localStorage.setItem(BASE_KEY, JSON.stringify(merged));
       // Changes made on this page while we were talking to GitHub: merge them on top.
@@ -759,13 +764,18 @@ async function syncNow() {
       localStorage.setItem(STORE_KEY, JSON.stringify(data));
       setDirty(changedMeanwhile);
       if (changedMeanwhile) sync.again = true;
-      sync.last = Date.now(); sync.error = '';
+      sync.last = Date.now(); sync.error = ''; sync.fails = 0;
       if (JSON.stringify(data) !== before) { renderAll(); scheduleFileWrite(); }
       break;
     }
   } catch (e) {
     sync.error = e.message || String(e);
     console.error('sync failed', e);
+    if (e.temporary) {
+      clearTimeout(sync.timer);
+      sync.timer = setTimeout(syncNow, RETRY_MS[Math.min(sync.fails++, RETRY_MS.length - 1)]);
+      sync.error += ' (retrying automatically)';
+    }
   } finally {
     sync.busy = false;
     renderSyncStatus();
