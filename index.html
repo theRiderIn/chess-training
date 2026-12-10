@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess Training</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#2a78d6">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface: #fcfcfb;
+  --surface-2: #f0efec;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11,11,11,0.10);
+  --c1: #2a78d6; /* tactics */
+  --c2: #eb6834; /* endgames */
+  --c3: #1baf7a; /* openings */
+  --c4: #eda100; /* analysis */
+  --good: #006300;
+  --bad: #d03b3b;
+  --accent: #2a78d6;
+  --h0: #ebeae5; --h1: #cde2fb; --h2: #86b6ef; --h3: #3987e5; --h4: #1c5cab;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface: #1a1a19;
+    --surface-2: #262624;
+    --ink: #ffffff;
+    --ink-2: #c3c2b7;
+    --muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255,255,255,0.10);
+    --c1: #3987e5; --c2: #d95926; --c3: #199e70; --c4: #c98500;
+    --good: #0ca30c; --bad: #e66767; --accent: #3987e5;
+    --h0: #262624; --h1: #104281; --h2: #1c5cab; --h3: #3987e5; --h4: #86b6ef;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; flex-wrap: wrap; }
+header h1 { font-size: 18px; margin: 0; white-space: nowrap; }
+nav { display: flex; gap: 4px; flex-wrap: wrap; }
+nav button { background: none; border: 0; padding: 6px 12px; border-radius: 8px; color: var(--ink-2); font: inherit; cursor: pointer; }
+nav button.active { background: var(--surface-2); color: var(--ink); font-weight: 600; }
+.spacer { flex: 1; }
+#fileStatus { font-size: 12px; color: var(--muted); }
+#syncStatus { font-size: 12px; color: var(--muted); background: none; border: 0; padding: 2px 4px; cursor: pointer; font-family: inherit; }
+#syncStatus.err { color: var(--bad); }
+#syncStatus.pending { color: var(--c4); }
+main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; grid-column: span 12; min-width: 0; }
+.span-4 { grid-column: span 4; } .span-6 { grid-column: span 6; } .span-8 { grid-column: span 8; }
+@media (max-width: 800px) { .span-4, .span-6, .span-8 { grid-column: span 12; } }
+.card h2 { font-size: 14px; font-weight: 600; margin: 0 0 12px; color: var(--ink-2); display: flex; align-items: center; gap: 8px; }
+.card h2 .right { margin-left: auto; font-weight: 400; }
+.hero { font-size: 34px; font-weight: 600; line-height: 1.1; }
+.sub { color: var(--ink-2); font-size: 13px; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+button.btn { font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); cursor: pointer; }
+button.btn:hover { background: var(--surface-2); }
+button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+button.primary:hover { background: var(--accent); filter: brightness(1.1); }
+button.link { background: none; border: 0; color: var(--accent); cursor: pointer; font: inherit; font-size: 13px; padding: 2px 4px; }
+button.danger { color: var(--bad); }
+.icon-btn { background: none; border: 1px solid var(--border); border-radius: 6px; color: var(--ink-2); cursor: pointer; width: 28px; height: 28px; font-size: 16px; line-height: 1; }
+.icon-btn:hover { background: var(--surface-2); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+
+/* weekly targets */
+.target-row { display: grid; grid-template-columns: 150px 1fr auto auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--grid); }
+.target-row:first-of-type { border-top: 0; }
+.target-name { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.target-name .sub { font-weight: 400; }
+.pips { display: flex; gap: 4px; flex-wrap: wrap; }
+.pip { width: 22px; height: 22px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); }
+.pip.done { border-color: transparent; }
+.pip.extra { border-color: transparent; opacity: .55; }
+.target-count { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 13px; text-align: right; min-width: 90px; }
+@media (max-width: 600px) { .target-row { grid-template-columns: 1fr auto; } .pips { grid-column: 1 / -1; order: 3; } .target-count { text-align: left; } }
+.weeknav { display: flex; align-items: center; gap: 8px; }
+.bar { height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; margin-top: 8px; }
+.bar > div { height: 100%; background: var(--accent); border-radius: 4px; }
+
+/* lichess */
+.ratings { display: flex; gap: 10px; flex-wrap: wrap; }
+.rating { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; min-width: 96px; }
+.rating .k { font-size: 12px; color: var(--ink-2); }
+.rating .v { font-size: 20px; font-weight: 600; }
+.delta-up { color: var(--good); font-size: 12px; }
+.delta-down { color: var(--bad); font-size: 12px; }
+.delta-flat { color: var(--muted); font-size: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--axis); }
+td { padding: 7px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--surface-2); color: var(--ink-2); margin: 1px 2px 1px 0; white-space: nowrap; }
+.res-W { color: var(--good); font-weight: 600; } .res-L { color: var(--bad); font-weight: 600; } .res-D { color: var(--ink-2); font-weight: 600; }
+
+/* heatmap */
+.heat { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 13px); gap: 3px; overflow-x: auto; padding-bottom: 4px; }
+.heat div { width: 13px; height: 13px; border-radius: 3px; background: var(--h0); }
+.heat div.future { background: transparent; }
+.heat-legend { display: flex; align-items: center; gap: 3px; font-size: 11px; color: var(--muted); margin-top: 8px; }
+.heat-legend span.sw { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+
+/* chart */
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin-bottom: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
+
+/* books */
+.sections { list-style: none; padding: 0; margin: 0; }
+.sections li { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; user-select: none; font-size: 14px; }
+.sections li .box { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--axis); display: grid; place-items: center; font-size: 12px; flex: none; }
+.sections li.prog .box { border-color: var(--c2); background: color-mix(in srgb, var(--c2) 20%, transparent); }
+.sections li.done .box { border-color: var(--c2); background: var(--c2); color: #fff; }
+.sections li.done .lbl { color: var(--ink-2); text-decoration: line-through; }
+
+/* coach plan */
+.coach-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 28px; }
+.coach-group h3 { font-size: 12px; font-weight: 600; color: var(--ink-2); margin: 6px 0 2px; display: flex; align-items: center; gap: 6px; text-transform: uppercase; letter-spacing: .03em; }
+.task { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: start; padding: 7px 0; border-top: 1px solid var(--grid); }
+.coach-group h3 + .task { border-top: 0; }
+.task .box { width: 18px; height: 18px; margin-top: 2px; border-radius: 5px; border: 1.5px solid var(--axis); display: grid; place-items: center; font-size: 12px; cursor: pointer; background: none; padding: 0; color: #fff; }
+.task .box:hover { border-color: var(--ink-2); }
+.task.done .box { border-color: transparent; }
+.task .txt { font-size: 14px; }
+.task .det { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+.task.done .txt { color: var(--muted); text-decoration: line-through; }
+.task.done .det { display: none; }
+.task .side { display: flex; gap: 2px; align-items: center; white-space: nowrap; }
+.rules { margin: 10px 0 0; padding: 10px 12px; background: var(--surface-2); border-radius: 8px; font-size: 13px; }
+.rules ul { margin: 4px 0 0; padding-left: 18px; }
+.rules li { margin: 2px 0; }
+
+/* forms */
+dialog { border: 1px solid var(--border); border-radius: 14px; padding: 0; background: var(--surface); color: var(--ink); width: min(620px, 96vw); max-height: 92vh; }
+dialog::backdrop { background: rgba(0,0,0,.4); }
+dialog form { padding: 18px 20px; }
+dialog h3 { margin: 0 0 14px; font-size: 17px; }
+.field { margin-bottom: 12px; }
+.field label, .lbl-top { display: block; font-size: 12px; color: var(--ink-2); margin-bottom: 4px; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; }
+.row > .field { flex: 1; min-width: 120px; }
+input, select, textarea { font: inherit; font-size: 14px; width: 100%; padding: 7px 9px; border: 1px solid var(--axis); border-radius: 8px; background: var(--page); color: var(--ink); }
+textarea { min-height: 60px; resize: vertical; }
+input[type=checkbox] { width: auto; }
+.seg { display: flex; gap: 6px; flex-wrap: wrap; }
+.seg button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 18px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.seg button.on { background: var(--surface-2); border-color: var(--ink-2); font-weight: 600; }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 12px; font-size: 13px; }
+.checks label { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: 13px; }
+.actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+.actions .left { margin-right: auto; }
+fieldset { border: 1px solid var(--grid); border-radius: 10px; padding: 10px 12px 2px; margin: 0 0 12px; }
+legend { font-size: 12px; color: var(--ink-2); padding: 0 4px; }
+
+#tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--surface); font-size: 12px; padding: 6px 9px; border-radius: 6px; z-index: 100; display: none; white-space: pre-line; max-width: 260px; }
+#toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--surface); padding: 9px 16px; border-radius: 8px; font-size: 14px; display: none; z-index: 100; }
+.fab { position: fixed; right: 22px; bottom: 22px; border-radius: 28px; padding: 12px 20px; font-size: 15px; box-shadow: 0 4px 14px rgba(0,0,0,.2); z-index: 20; }
+.banner { background: color-mix(in srgb, var(--c4) 18%, var(--surface)); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+.game-card { border-top: 1px solid var(--grid); padding: 12px 0; }
+.game-card:first-child { border-top: 0; }
+.game-card .head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.game-card .body { font-size: 13px; color: var(--ink-2); margin-top: 6px; white-space: pre-line; }
+.game-card .body b { color: var(--ink); font-weight: 600; }
+.hbar { display: grid; grid-template-columns: 150px 1fr 30px; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; }
+.hbar .track { height: 12px; }
+.hbar .fill { height: 12px; background: var(--c1); border-radius: 0 4px 4px 0; min-width: 2px; }
+.view { display: none; } .view.active { display: block; }
+a { color: var(--accent); }
+@media (max-width: 700px) { header { position: static; padding: 10px 14px; } main { padding: 12px; } }
+/* phones: tables scroll inside their card instead of widening the page */
+#logTable, #lichessWeek, #lichessGames { overflow-x: auto; }
+@media (max-width: 600px) {
+  .card h2 { flex-wrap: wrap; }
+  #logTable th:nth-child(4), #logTable td:nth-child(4), #logTable th:nth-child(6), #logTable td:nth-child(6) { display: none; }
+  #logTable td.small { min-width: 120px; }
+  .fab { right: 14px; bottom: 14px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>♞ Chess Training</h1>
+  <nav id="nav">
+    <button data-view="dash" class="active">Dashboard</button>
+    <button data-view="log">Training log</button>
+    <button data-view="games">Game analyses</button>
+    <button data-view="settings">Settings</button>
+    <a href="lichess-dashboard.html" id="navLichess" style="padding:6px 12px;border-radius:8px;color:var(--ink-2);text-decoration:none">Lichess dashboard &rarr;</a>
+  </nav>
+  <div class="spacer"></div>
+  <button id="syncStatus" hidden title="Sync now"></button>
+  <span id="fileStatus"></span>
+</header>
+
+<main>
+  <div id="fileBanner"></div>
+
+  <!-- DASHBOARD -->
+  <section class="view active" id="view-dash">
+    <div class="grid">
+      <div class="card span-4">
+        <h2>Training streak</h2>
+        <div class="hero" id="streakNow">0 days</div>
+        <div class="sub" id="streakBest"></div>
+      </div>
+      <div class="card span-4">
+        <h2>Training time this week</h2>
+        <div class="hero" id="weekTime">0m</div>
+        <div class="sub" id="weekTimeSub"></div>
+        <div class="bar"><div id="weekTimeBar" style="width:0"></div></div>
+      </div>
+      <div class="card span-4">
+        <h2>Lichess <span class="right"><button class="link" id="lichessRefresh">Refresh</button></span></h2>
+        <div id="lichessRatings" class="ratings"><div class="empty">Set your Lichess username in Settings.</div></div>
+      </div>
+
+      <div class="card" id="coachCard">
+        <h2>Coach plan <span class="sub" id="coachMeta" style="font-weight:400"></span><span class="right small" id="coachProgress"></span></h2>
+        <div id="coachTasks"><div class="empty">No coach plan yet.</div></div>
+      </div>
+
+      <div class="card span-8">
+        <h2>
+          <span class="weeknav">
+            <button class="icon-btn" id="weekPrev" title="Previous week">‹</button>
+            <span id="weekLabel" style="color:var(--ink)"></span>
+            <button class="icon-btn" id="weekNext" title="Next week">›</button>
+          </span>
+          <span class="right"><button class="link" id="copySummary">Copy week summary</button></span>
+        </h2>
+        <div id="targets"></div>
+      </div>
+
+      <div class="card span-4">
+        <h2>Endgame focus: Silman <span class="right small muted">click to update</span></h2>
+        <ul class="sections" id="silmanList"></ul>
+        <div style="margin-top:14px">
+          <span class="lbl-top">Step method: current workbook</span>
+          <div class="row">
+            <select id="stepBook" style="flex:1"></select>
+            <input id="stepPage" placeholder="Lesson / page" style="flex:1">
+          </div>
+        </div>
+      </div>
+
+      <div class="card span-6">
+        <h2>Lichess games this week <span class="right small muted">rapid &amp; classical</span></h2>
+        <div id="lichessWeek"><div class="empty">No data yet.</div></div>
+      </div>
+      <div class="card span-6">
+        <h2>Recent Lichess games <span class="right small muted">pick games to analyze</span></h2>
+        <div id="lichessGames"><div class="empty">No data yet.</div></div>
+      </div>
+
+      <div class="card span-6">
+        <h2>Training minutes per week (last 10 weeks)</h2>
+        <div class="legend" id="histLegend"></div>
+        <div id="histChart"></div>
+      </div>
+      <div class="card span-6">
+        <h2>Training days (last 20 weeks)</h2>
+        <div class="heat" id="heat"></div>
+        <div class="heat-legend">Less
+          <span class="sw" style="background:var(--h0)"></span><span class="sw" style="background:var(--h1)"></span><span class="sw" style="background:var(--h2)"></span><span class="sw" style="background:var(--h3)"></span><span class="sw" style="background:var(--h4)"></span>
+          More <span style="margin-left:8px">(1–15, 16–30, 31–60, 60+ min)</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LOG -->
+  <section class="view" id="view-log">
+    <div class="card">
+      <h2>Training sessions
+        <span class="right"><select id="logFilter" style="width:auto"></select></span>
+      </h2>
+      <div id="logTable"></div>
+    </div>
+  </section>
+
+  <!-- GAMES -->
+  <section class="view" id="view-games">
+    <div class="grid">
+      <div class="card span-6">
+        <h2>Mistake types (all analyzed games)</h2>
+        <div id="mistakeChart"></div>
+      </div>
+      <div class="card span-6">
+        <h2>Results of analyzed games</h2>
+        <div id="gameSummary"></div>
+      </div>
+      <div class="card">
+        <h2>Analyzed games</h2>
+        <div id="gameList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="view" id="view-settings">
+    <div class="grid">
+      <div class="card span-6">
+        <h2>Weekly targets</h2>
+        <p class="sub" style="margin-top:0">Number of sessions per week and planned minutes per session. Changes apply to the current week and all future weeks. Past weeks keep their old targets.</p>
+        <div id="targetEditor"></div>
+        <div class="sub" id="targetTotal" style="margin-top:8px"></div>
+        <div class="actions"><button class="btn primary" id="saveTargets">Save targets</button></div>
+      </div>
+      <div class="card span-6">
+        <h2>Lichess</h2>
+        <div class="field">
+          <label for="lichessUser">Lichess username</label>
+          <input id="lichessUser" placeholder="e.g. MagnusCarlsen">
+        </div>
+        <p class="sub">Uses Lichess's public API, so you don't need to log in or create a token. Ratings, weekly rating changes and your recent games are loaded automatically.</p>
+        <div class="actions"><button class="btn primary" id="saveLichess">Save &amp; load</button></div>
+
+        <h2 style="margin-top:22px">Data</h2>
+        <p class="sub" style="margin-top:0">Your data is stored in this browser. Connect a data file (Chrome/Edge) so every change is also saved to a JSON file on your PC. With GitHub sync on, that file is a backup copy on this PC.</p>
+        <div class="row" style="gap:8px" id="fileButtons">
+          <button class="btn" id="fileCreate">Create data file…</button>
+          <button class="btn" id="fileOpen">Open existing data file…</button>
+        </div>
+        <div class="row" style="gap:8px; margin-top:8px">
+          <button class="btn" id="exportBtn">Export backup</button>
+          <button class="btn" id="importBtn">Import backup</button>
+          <input type="file" id="importFile" accept=".json,application/json" hidden>
+        </div>
+      </div>
+      <div class="card span-6">
+        <h2>Sync across devices (GitHub)</h2>
+        <p class="sub" style="margin-top:0">Keeps PC and phone in sync through <code>data.json</code> in your private GitHub repo. Use a fine-grained token that can only read and write the contents of that one repo. The token stays in this browser and is never part of exports.</p>
+        <div class="row">
+          <div class="field"><label for="syOwner">GitHub user</label><input id="syOwner" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+          <div class="field"><label for="syRepo">Data repo</label><input id="syRepo" placeholder="chess-training-data" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+        </div>
+        <div class="field"><label for="syToken">Access token</label><input id="syToken" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false"></div>
+        <details class="small" style="margin-bottom:10px"><summary class="muted">Advanced</summary>
+          <div class="row" style="margin-top:8px">
+            <div class="field"><label for="syPath">File in repo</label><input id="syPath" placeholder="data.json"></div>
+            <div class="field"><label for="syApi">API URL</label><input id="syApi" placeholder="https://api.github.com"></div>
+          </div>
+        </details>
+        <div class="sub" id="syncInfo"></div>
+        <div class="actions">
+          <button class="btn danger left" id="syncOff" hidden>Disconnect</button>
+          <button class="btn" id="syncNowBtn" hidden>Sync now</button>
+          <button class="btn primary" id="syncSave">Save &amp; sync</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<button class="btn primary fab" id="fab">+ Log training</button>
+
+<!-- SESSION DIALOG -->
+<dialog id="dlg">
+  <form method="dialog" id="sessForm">
+    <h3 id="dlgTitle">Log training</h3>
+    <div class="field">
+      <span class="lbl-top">Category</span>
+      <div class="seg" id="catSeg"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label for="fDate">Date</label><input type="date" id="fDate" required></div>
+      <div class="field"><label for="fMin">Minutes</label><input type="number" id="fMin" min="1" max="600" required></div>
+    </div>
+    <div class="seg" id="minChips" style="margin:-4px 0 12px"></div>
+    <div class="row">
+      <div class="field"><label for="fSource">Source</label><select id="fSource"></select></div>
+      <div class="field"><label for="fTopic">Topic / chapter</label><input id="fTopic" list="topicList" placeholder="e.g. Lucena position, Step 3 pins"><datalist id="topicList"></datalist></div>
+    </div>
+    <div class="field">
+      <span class="lbl-top">How did it go?</span>
+      <div class="seg" id="focusSeg"></div>
+    </div>
+
+    <div id="gameFields" hidden>
+      <fieldset>
+        <legend>Game</legend>
+        <div class="row">
+          <div class="field" style="flex:2"><label for="gUrl">Lichess link</label><input id="gUrl" placeholder="https://lichess.org/..."></div>
+          <div class="field"><label for="gGameDate">Game played on</label><input type="date" id="gGameDate"></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="gColor">My color</label><select id="gColor"><option value="">–</option><option>White</option><option>Black</option></select></div>
+          <div class="field"><label for="gResult">Result</label><select id="gResult"><option value="">–</option><option value="W">Win</option><option value="D">Draw</option><option value="L">Loss</option></select></div>
+          <div class="field"><label for="gTc">Time control</label><input id="gTc" placeholder="10+0"></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="gOpp">Opponent</label><input id="gOpp"></div>
+          <div class="field"><label for="gOppR">Opp. rating</label><input id="gOppR" type="number"></div>
+          <div class="field"><label for="gMyR">My rating</label><input id="gMyR" type="number"></div>
+        </div>
+        <div class="field"><label for="gOpening">Opening</label><input id="gOpening"></div>
+      </fieldset>
+      <div class="field"><span class="lbl-top">Mistake types</span><div class="checks" id="mistakeChecks"></div></div>
+      <div class="field"><label for="gCritical">Critical moments</label><textarea id="gCritical" placeholder="Move 18: missed Nxf7. Move 34: wrong rook placement in the endgame…"></textarea></div>
+      <div class="field"><label for="gLessons">Lessons learned</label><textarea id="gLessons"></textarea></div>
+    </div>
+
+    <div class="field"><label for="fNotes">Notes</label><textarea id="fNotes"></textarea></div>
+    <div class="actions">
+      <button type="button" class="btn danger left" id="dlgDelete" hidden>Delete</button>
+      <button type="button" class="btn" id="dlgCancel">Cancel</button>
+      <button type="submit" class="btn primary" id="dlgSave">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="tip"></div>
+<div id="toast"></div>
+
+<script src="sync-merge.js"></script>
+<script>
+'use strict';
+// ---------- constants ----------
+const CATS = {
+  tactics:  { label: 'Tactics',       color: 'var(--c1)', sources: ['Step method workbook', 'Lichess puzzles', 'Lichess Puzzle Storm / Racer', 'Other'] },
+  endgames: { label: 'Endgames',      color: 'var(--c2)', sources: ["Silman's Complete Endgame Course", 'Lichess practice', 'Other'] },
+  openings: { label: 'Openings',      color: 'var(--c3)', sources: ['Lichess study', 'Book / course', 'Video', 'Other'] },
+  analysis: { label: 'Game analysis', color: 'var(--c4)', sources: ['Own Lichess game', 'Over-the-board game', 'Other'] },
+};
+const CAT_KEYS = Object.keys(CATS);
+const DEFAULT_TARGETS = {
+  tactics:  { count: 5, minutes: 15 },
+  endgames: { count: 5, minutes: 20 },
+  openings: { count: 2, minutes: 15 },
+  analysis: { count: 3, minutes: 20 },
+};
+const MISTAKES = ['Missed tactic', 'Blunder (hung material)', 'Opening', 'Positional / plan', 'Endgame technique', 'Calculation error', 'Time trouble', 'Tilt / psychology'];
+const FOCUS = ['😣 Hard', '😕 Meh', '🙂 OK', '😀 Good', '🔥 Great'];
+const SILMAN = [
+  'Introduction & how to use the book',
+  'Unrated – 999',
+  'Class E (1000–1199)',
+  'Class D (1200–1399)',
+  'Class C (1400–1599)',
+  'Class B (1600–1799)',
+  'Class A (1800–1999)',
+  'Experts (2000–2199)',
+  'Masters (2200–2399)',
+  'Pure Endgame Mastery',
+  'Endgames for Pleasure',
+];
+const STEP_BOOKS = (() => { const a = []; for (let i = 1; i <= 6; i++) for (const v of ['', ' Extra', ' Plus']) a.push(`Step ${i}${v}`); return a; })();
+const STORE_KEY = 'chessTraining.v1';
+// Served from GitHub Pages: local-only links (coach review files, Lichess dashboard) don't exist there.
+const ON_PAGES = /\.github\.io$/.test(location.hostname);
+const LICHESS_KEY = 'chessTraining.lichessCache';
+const PERF_LABELS = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical', correspondence: 'Corresp.', puzzle: 'Puzzles' };
+const SHOWN_RATINGS = ['classical', 'rapid', 'puzzle'];
+const SHOWN_SPEEDS = ['classical', 'rapid'];
+
+// ---------- date helpers ----------
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const weekStartOf = d => { const x = startOfDay(d); return addDays(x, -((x.getDay() + 6) % 7)); };
+const today = () => startOfDay(new Date());
+const fmtDate = d => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const fmtMin = m => { m = Math.round(m); const h = Math.floor(m / 60), r = m % 60; return h ? (r ? `${h}h ${r}m` : `${h}h`) : `${r}m`; };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const $ = id => document.getElementById(id);
+
+// ---------- state ----------
+function blankData() {
+  return { version: 1, savedAt: 0, settings: { lichessUser: '' }, targets: structuredClone(DEFAULT_TARGETS), weekTargets: {}, sessions: [], books: { silman: {}, stepBook: 'Step 1', stepPage: '' }, coach: null, coachArchive: [] };
+}
+// The coach (Claude, via tools/coach_plan.py) writes `coach` and `coachArchive` straight into the data
+// file without touching `savedAt`. The page owns everything else, and owns the done flags of the tasks.
+// mergeCoachFrom(fileData) pulls a newer plan from the file into memory; returns true if it changed anything.
+function mergeCoachFrom(fd) {
+  const f = fd && fd.coach;
+  if (!f || !Array.isArray(f.tasks)) return false;
+  const m = data.coach;
+  if (m && (m.publishedAt || 0) >= (f.publishedAt || 0)) return false;
+  const archive = Array.isArray(fd.coachArchive) ? fd.coachArchive : (data.coachArchive || []);
+  if (m && m.tasks) {
+    // Ticks made in the browser after the coach read the file must not get lost:
+    // copy them onto the same plan (republished) or onto its archived copy (new plan).
+    const target = m.review === f.review ? f : archive.find(a => a.review === m.review && a.publishedAt === m.publishedAt);
+    if (target) for (const t of target.tasks || []) {
+      const o = m.tasks.find(x => x.id === t.id);
+      if (o && o.done && !t.done) Object.assign(t, { done: true, doneAt: o.doneAt, sessionId: o.sessionId });
+    }
+  }
+  data.coach = f; data.coachArchive = archive;
+  localStorage.setItem(STORE_KEY, JSON.stringify(data));
+  return true;
+}
+function normalize(d) {
+  const b = blankData();
+  d = Object.assign(b, d || {});
+  d.settings = Object.assign(b.settings, d.settings);
+  d.books = Object.assign(blankData().books, d.books);
+  if (!Array.isArray(d.coachArchive)) d.coachArchive = [];
+  for (const k of CAT_KEYS) if (!d.targets[k]) d.targets[k] = structuredClone(DEFAULT_TARGETS[k]);
+  return d;
+}
+let data = normalize(JSON.parse(localStorage.getItem(STORE_KEY) || 'null'));
+let viewWeek = weekStartOf(new Date());
+
+function save() {
+  data.savedAt = Date.now();
+  localStorage.setItem(STORE_KEY, JSON.stringify(data));
+  scheduleFileWrite();
+  scheduleSync();
+}
+function targetsFor(weekStart) {
+  const key = ymd(weekStart);
+  if (data.weekTargets[key]) return data.weekTargets[key];
+  if (weekStart.getTime() >= weekStartOf(new Date()).getTime()) return data.targets;
+  // past week without snapshot: use the most recent earlier snapshot, else current
+  const earlier = Object.keys(data.weekTargets).filter(k => k < key).sort().pop();
+  return earlier ? data.weekTargets[earlier] : data.targets;
+}
+function snapshotCurrentWeek() {
+  const key = ymd(weekStartOf(new Date()));
+  if (!data.weekTargets[key]) { data.weekTargets[key] = structuredClone(data.targets); save(); }
+}
+function sessionsInWeek(ws) {
+  const a = ymd(ws), b = ymd(addDays(ws, 7));
+  return data.sessions.filter(s => s.date >= a && s.date < b);
+}
+
+// ---------- file sync (File System Access API, Chrome/Edge) ----------
+let fileHandle = null, fileOk = false, writeTimer = null;
+const fsSupported = 'showSaveFilePicker' in window;
+function idb() {
+  return new Promise((res, rej) => { const r = indexedDB.open('chessTraining', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+}
+async function idbSet(k, v) { const db = await idb(); return new Promise(r => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = r; }); }
+async function idbGet(k) { const db = await idb(); return new Promise(r => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); }
+
+function scheduleFileWrite() {
+  if (!fileHandle || !fileOk) return;
+  clearTimeout(writeTimer);
+  writeTimer = setTimeout(writeFile, 400);
+}
+async function writeFile() {
+  try {
+    // read-merge-write: pick up a coach plan written to the file since we last looked
+    const fd = await readFileData(fileHandle).catch(() => null);
+    if (mergeCoachFrom(fd)) { renderCoach(); toast('New coach plan loaded'); }
+    const w = await fileHandle.createWritable();
+    await w.write(JSON.stringify(data, null, 2));
+    await w.close();
+    renderFileStatus();
+  } catch (e) { fileOk = false; renderFileStatus(); console.error(e); }
+}
+async function readFileData(h) {
+  const f = await h.getFile();
+  const txt = await f.text();
+  return txt.trim() ? JSON.parse(txt) : null;
+}
+async function adoptHandle(h, preferFile) {
+  fileHandle = h; fileOk = true;
+  await idbSet('fileHandle', h);
+  const fd = await readFileData(h).catch(() => null);
+  // With GitHub sync on, the file is only a mirror: never let it silently replace browser data
+  // (it may lag behind GitHub). Explicitly choosing "load the FILE" still does.
+  if (fd && (preferFile || (!syncCfg && (fd.savedAt || 0) > (data.savedAt || 0)))) {
+    data = normalize(fd);
+    localStorage.setItem(STORE_KEY, JSON.stringify(data));
+    renderAll();
+    scheduleSync();
+  } else {
+    await writeFile();
+  }
+  renderFileStatus();
+}
+async function restoreHandle() {
+  if (!fsSupported) return renderFileStatus();
+  const h = await idbGet('fileHandle').catch(() => null);
+  if (!h) return renderFileStatus();
+  fileHandle = h;
+  const p = await h.queryPermission({ mode: 'readwrite' });
+  if (p === 'granted') await adoptHandle(h, false);
+  else { fileOk = false; renderFileStatus(); }
+}
+function renderFileStatus() {
+  const st = $('fileStatus'), banner = $('fileBanner');
+  banner.innerHTML = '';
+  if (fileHandle && fileOk) { st.textContent = `💾 Saving to ${fileHandle.name}`; return; }
+  if (fileHandle && !fileOk) {
+    st.textContent = '';
+    banner.innerHTML = `<div class="banner"><span>Reconnect your data file <b>${esc(fileHandle.name)}</b> so changes are saved there as well.</span><button class="btn primary" id="reconnect">Reconnect</button></div>`;
+    $('reconnect').onclick = async () => {
+      const p = await fileHandle.requestPermission({ mode: 'readwrite' });
+      if (p === 'granted') await adoptHandle(fileHandle, false);
+    };
+    return;
+  }
+  if (syncCfg) { st.textContent = ''; return; } // GitHub sync is the safety net; the file is optional
+  st.textContent = fsSupported ? '⚠ Saved in this browser only' : 'Saved in this browser (use Export for backups)';
+  if (fsSupported) {
+    // No stored file handle (e.g. browser site data was cleared): say so loudly instead of silently
+    // falling back to browser-only storage.
+    banner.innerHTML = `<div class="banner"><span>No data file connected: changes are <b>not</b> saved to <b>chess-training-data.json</b>. Connect it to resume autosaving.</span><button class="btn primary" id="connectFile">Connect data file…</button></div>`;
+    $('connectFile').onclick = () => $('fileOpen').click();
+  }
+}
+// When the tab comes back into view, check whether the coach published a new plan meanwhile.
+async function syncCoachFromFile() {
+  if (!fileHandle || !fileOk) return;
+  const fd = await readFileData(fileHandle).catch(() => null);
+  if (mergeCoachFrom(fd)) { renderCoach(); toast('New coach plan loaded'); }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncCoachFromFile(); });
+window.addEventListener('focus', syncCoachFromFile);
+const fmtSaved = ts =>ts ? new Date(ts).toLocaleString() : 'unknown';
+$('fileCreate').onclick = async () => {
+  if (!fsSupported) return alert('Your browser does not support data files. Use Chrome or Edge, or use Export backup.');
+  const h = await window.showSaveFilePicker({ suggestedName: 'chess-training-data.json', types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }] }).catch(() => null);
+  if (h) { fileHandle = h; fileOk = true; await idbSet('fileHandle', h); await writeFile(); toast('Data file created'); }
+};
+$('fileOpen').onclick = async () => {
+  if (!fsSupported) return alert('Your browser does not support data files. Use Chrome or Edge, or use Import backup.');
+  const [h] = await window.showOpenFilePicker({ types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }] }).catch(() => [null]);
+  if (!h) return;
+  const p = await h.requestPermission({ mode: 'readwrite' });
+  if (p !== 'granted') return;
+  const fd = await readFileData(h).catch(() => null);
+  let preferFile = true;
+  if (fd && data.sessions.length) {
+    const fSaved = fd.savedAt || 0, bSaved = data.savedAt || 0;
+    const newer = fSaved > bSaved ? 'the FILE' : 'the BROWSER';
+    preferFile = confirm(
+      `File:    ${fd.sessions?.length ?? 0} sessions, last saved ${fmtSaved(fSaved)}\n` +
+      `Browser: ${data.sessions.length} sessions, last saved ${fmtSaved(bSaved)}\n\n` +
+      `Newer data is in ${newer}.\n\n` +
+      `OK = load the FILE (replaces browser data)\nCancel = keep the BROWSER data and overwrite the file`);
+  }
+  await adoptHandle(h, preferFile && !!fd);
+  toast('Data file connected');
+};
+$('exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `chess-training-backup-${ymd(new Date())}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!confirm(`Import ${d.sessions?.length ?? 0} sessions? This replaces your current data.`)) return;
+    data = normalize(d); save(); renderAll(); toast('Backup imported');
+  } catch { alert('This file is not a valid backup.'); }
+  e.target.value = '';
+};
+
+// ---------- GitHub sync ----------
+// data.json in a private repo is the source of truth shared by all devices. Each device keeps
+// working on its local copy (localStorage) and syncs: GET (content + sha) -> three-way merge with
+// the last synced version ("base", see sync-merge.js) -> PUT with that sha. GitHub rejects the PUT
+// if the file changed in between (409/422): then fetch, merge and try again.
+const SYNC_KEY = 'chessTraining.sync', BASE_KEY = 'chessTraining.syncBase', DIRTY_KEY = 'chessTraining.syncDirty';
+let syncCfg = JSON.parse(localStorage.getItem(SYNC_KEY) || 'null');
+const sync = { busy: false, again: false, timer: null, last: 0, error: '', dirty: localStorage.getItem(DIRTY_KEY) === '1' };
+const DEVICE = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 'phone' : 'desktop';
+
+function setDirty(v) { sync.dirty = v; v ? localStorage.setItem(DIRTY_KEY, '1') : localStorage.removeItem(DIRTY_KEY); }
+function scheduleSync(ms = 2000) {
+  if (!syncCfg) return;
+  setDirty(true); renderSyncStatus();
+  clearTimeout(sync.timer);
+  sync.timer = setTimeout(syncNow, ms);
+}
+const b64enc = s => { const u = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(bin); };
+const b64dec = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
+
+async function gh(method, body) {
+  const c = syncCfg;
+  const url = `${(c.api || 'https://api.github.com').replace(/\/+$/, '')}/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${(c.path || 'data.json').split('/').map(encodeURIComponent).join('/')}`;
+  let res;
+  try {
+    res = await fetch(url, { method, cache: 'no-store', headers: Object.assign({ Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json' }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
+  } catch { throw new Error('offline or GitHub not reachable'); }
+  return res;
+}
+async function ghError(res) {
+  const msg = await res.json().then(j => j.message || '').catch(() => '');
+  if (res.status === 401) return new Error('token invalid or expired');
+  if (res.status === 403) return new Error(/rate limit/i.test(msg) ? 'GitHub rate limit, try again later' : 'token has no write access to this repo');
+  if (res.status === 404) return new Error('repo not found, or the token has no access to it');
+  return new Error(`GitHub error ${res.status}${msg ? ': ' + msg : ''}`);
+}
+async function ghRead() {
+  const res = await gh('GET');
+  if (res.status === 404) {
+    // 404 means either "file not there yet" (fine: created on first push) or "repo missing / no
+    // access" (not fine). Ask GitHub about the repo itself to tell them apart.
+    const c = syncCfg;
+    const repoRes = await fetch(`${(c.api || 'https://api.github.com').replace(/\/+$/, '')}/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`,
+      { cache: 'no-store', headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json' } }).catch(() => null);
+    if (!repoRes || !repoRes.ok) throw new Error('repo not found, or the token has no access to it');
+    return null;
+  }
+  if (!res.ok) throw await ghError(res);
+  const j = await res.json();
+  if (!j.content) throw new Error('data file too large for the GitHub contents API (> 1 MB)');
+  return { sha: j.sha, data: JSON.parse(b64dec(j.content)) };
+}
+
+async function syncNow() {
+  if (!syncCfg) return;
+  if (sync.busy) { sync.again = true; return; }
+  clearTimeout(sync.timer);
+  sync.busy = true; renderSyncStatus();
+  try {
+    for (let attempt = 0; ; attempt++) {
+      const snap = JSON.parse(JSON.stringify(data));
+      const remote = await ghRead();
+      const base = JSON.parse(localStorage.getItem(BASE_KEY) || 'null');
+      let merged;
+      if (!remote) merged = snap;                                                  // first upload
+      else if (!base && !snap.sessions.length && !snap.coach) merged = remote.data; // new device: take GitHub's data
+      else merged = SyncMerge.mergeData(base, snap, remote.data);
+      merged = normalize(merged);
+      if (!remote || !SyncMerge.same(merged, remote.data)) {
+        const res = await gh('PUT', {
+          message: `Sync from ${DEVICE} (${ymd(new Date())} ${new Date().toTimeString().slice(0, 5)})`,
+          content: b64enc(JSON.stringify(merged, null, 2)),
+          ...(remote ? { sha: remote.sha } : {}),
+        });
+        if ((res.status === 409 || res.status === 422) && attempt < 3) continue; // changed meanwhile: merge again
+        if (!res.ok) throw await ghError(res);
+      }
+      localStorage.setItem(BASE_KEY, JSON.stringify(merged));
+      // Changes made on this page while we were talking to GitHub: merge them on top.
+      const changedMeanwhile = !SyncMerge.same(data, snap);
+      const before = JSON.stringify(data);
+      data = normalize(changedMeanwhile ? SyncMerge.mergeData(snap, data, merged) : merged);
+      localStorage.setItem(STORE_KEY, JSON.stringify(data));
+      setDirty(changedMeanwhile);
+      if (changedMeanwhile) sync.again = true;
+      sync.last = Date.now(); sync.error = '';
+      if (JSON.stringify(data) !== before) { renderAll(); scheduleFileWrite(); }
+      break;
+    }
+  } catch (e) {
+    sync.error = e.message || String(e);
+    console.error('sync failed', e);
+  } finally {
+    sync.busy = false;
+    renderSyncStatus();
+    if (sync.again) { sync.again = false; syncNow(); }
+  }
+}
+// Re-sync when the tab comes back (another device may have changed something), at most every 15 s.
+function syncSoon() { if (syncCfg && (sync.dirty || Date.now() - sync.last > 15000)) syncNow(); }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') syncSoon();
+  else if (sync.dirty) syncNow(); // leaving the page/app: push pending changes now
+});
+window.addEventListener('focus', syncSoon);
+window.addEventListener('online', syncSoon);
+
+function renderSyncStatus() {
+  const b = $('syncStatus');
+  b.hidden = !syncCfg;
+  if (syncCfg) {
+    b.className = sync.error ? 'err' : sync.dirty ? 'pending' : '';
+    b.textContent = sync.busy ? '☁ Syncing…'
+      : sync.error ? `⚠ Not synced: ${sync.error}`
+      : sync.dirty ? '☁ Changes not synced yet'
+      : sync.last ? `☁ Synced ${new Date(sync.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '☁ Sync on';
+    b.title = sync.error ? 'Click to try again' : 'Click to sync now';
+  }
+  $('syncOff').hidden = $('syncNowBtn').hidden = !syncCfg;
+  $('syncInfo').textContent = !syncCfg ? 'Not connected: data stays in this browser.'
+    : `Connected to ${syncCfg.owner}/${syncCfg.repo} (${syncCfg.path || 'data.json'}). ` + b.textContent.replace(/^☁ |^⚠ /, '');
+}
+function renderSyncForm() {
+  const c = syncCfg || {};
+  $('syOwner').value = c.owner || ''; $('syRepo').value = c.repo || '';
+  $('syPath').value = c.path || ''; $('syApi').value = c.api || '';
+  $('syToken').value = ''; $('syToken').placeholder = c.token ? 'saved (leave empty to keep)' : 'github_pat_…';
+  renderSyncStatus();
+}
+$('syncStatus').onclick = () => syncNow();
+$('syncNowBtn').onclick = () => syncNow();
+$('syncSave').onclick = async () => {
+  const owner = $('syOwner').value.trim(), repo = $('syRepo').value.trim() || 'chess-training-data';
+  const token = $('syToken').value.trim() || syncCfg?.token;
+  if (!owner || !token) return alert('Enter your GitHub user name and the access token.');
+  const changedTarget = !syncCfg || syncCfg.owner !== owner || syncCfg.repo !== repo || (syncCfg.path || '') !== $('syPath').value.trim();
+  syncCfg = { owner, repo, token, path: $('syPath').value.trim() || undefined, api: $('syApi').value.trim() || undefined };
+  localStorage.setItem(SYNC_KEY, JSON.stringify(syncCfg));
+  if (changedTarget) localStorage.removeItem(BASE_KEY); // different file: no common history
+  sync.error = ''; renderSyncForm(); renderFileStatus();
+  await syncNow();
+  if (sync.error) alert('Sync failed: ' + sync.error);
+  else toast('Synced with GitHub');
+};
+$('syncOff').onclick = () => {
+  if (!confirm('Stop syncing on this device? Your data stays in this browser; the token is removed from it.')) return;
+  syncCfg = null;
+  [SYNC_KEY, BASE_KEY, DIRTY_KEY].forEach(k => localStorage.removeItem(k));
+  sync.dirty = false; sync.error = ''; sync.last = 0;
+  renderSyncForm(); renderFileStatus();
+};
+
+// ---------- tooltip & toast ----------
+const tip = $('tip');
+document.addEventListener('mousemove', e => {
+  const t = e.target.closest('[data-tip]');
+  if (!t) { tip.style.display = 'none'; return; }
+  tip.textContent = t.dataset.tip;
+  tip.style.display = 'block';
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + 12, y = e.clientY - h - 10;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 12;
+  if (y < 8) y = e.clientY + 16;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+});
+let toastTimer;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = 'none', 2200); }
+
+// ---------- navigation ----------
+$('nav').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#nav button').forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + b.dataset.view));
+};
+
+// ---------- streak ----------
+function computeStreak() {
+  const days = new Set(data.sessions.map(s => s.date));
+  let cur = 0, d = today();
+  if (!days.has(ymd(d))) d = addDays(d, -1); // today not trained yet doesn't break the streak
+  while (days.has(ymd(d))) { cur++; d = addDays(d, -1); }
+  const sorted = [...days].sort();
+  let best = 0, run = 0, prev = null;
+  for (const s of sorted) {
+    const dt = parseYmd(s);
+    run = prev && Math.round((dt - prev) / 864e5) === 1 ? run + 1 : 1;
+    best = Math.max(best, run); prev = dt;
+  }
+  return { cur, best, trainedToday: days.has(ymd(today())) };
+}
+
+// ---------- dashboard ----------
+function renderDashboard() {
+  const st = computeStreak();
+  $('streakNow').textContent = `${st.cur} day${st.cur === 1 ? '' : 's'}`;
+  $('streakBest').textContent = `Best: ${st.best} day${st.best === 1 ? '' : 's'} · ${st.trainedToday ? 'Trained today ✓' : st.cur ? 'Train today to keep it going' : 'Log a session to start a streak'}`;
+
+  const ws = weekStartOf(new Date());
+  const tg = targetsFor(ws);
+  const planned = CAT_KEYS.reduce((a, k) => a + tg[k].count * tg[k].minutes, 0);
+  const done = sessionsInWeek(ws).reduce((a, s) => a + s.minutes, 0);
+  $('weekTime').textContent = fmtMin(done);
+  $('weekTimeSub').textContent = `of ${fmtMin(planned)} planned · ${Math.round(planned ? done / planned * 100 : 0)}%`;
+  $('weekTimeBar').style.width = Math.min(100, planned ? done / planned * 100 : 0) + '%';
+
+  renderCoach();
+  renderTargets();
+  renderBooks();
+  renderHistory();
+  renderHeat();
+  renderLichess();
+}
+
+function renderTargets() {
+  const ws = viewWeek, we = addDays(ws, 6);
+  const isCurrent = ws.getTime() === weekStartOf(new Date()).getTime();
+  $('weekLabel').textContent = `${isCurrent ? 'This week' : 'Week'} · ${fmtDate(ws)} – ${fmtDate(we)}`;
+  $('weekNext').disabled = isCurrent;
+  const tg = targetsFor(ws);
+  const ss = sessionsInWeek(ws);
+  let html = '';
+  for (const k of CAT_KEYS) {
+    const c = CATS[k], t = tg[k];
+    const mine = ss.filter(s => s.cat === k);
+    const mins = mine.reduce((a, s) => a + s.minutes, 0);
+    let pips = '';
+    const n = Math.max(t.count, mine.length);
+    for (let i = 0; i < n; i++) {
+      const s = mine[i];
+      if (s) pips += `<span class="pip ${i < t.count ? 'done' : 'extra'}" style="background:${c.color}" data-tip="${esc(fmtDate(parseYmd(s.date)))} · ${s.minutes} min${s.topic ? '\n' + esc(s.topic) : ''}${i >= t.count ? '\n(bonus session)' : ''}"></span>`;
+      else pips += `<span class="pip" data-tip="Not done yet"></span>`;
+    }
+    const unit = k === 'analysis' ? 'games' : 'sessions';
+    html += `<div class="target-row">
+      <div class="target-name"><span class="dot" style="background:${c.color}"></span><div>${c.label}<div class="sub">${t.count} × ${t.minutes} min</div></div></div>
+      <div class="pips">${pips}</div>
+      <div class="target-count">${mine.length}/${t.count} ${unit}<br><span class="muted">${fmtMin(mins)} / ${fmtMin(t.count * t.minutes)}</span></div>
+      <button class="icon-btn" title="Log ${c.label}" data-add="${k}">+</button>
+    </div>`;
+  }
+  $('targets').innerHTML = html;
+  $('targets').querySelectorAll('[data-add]').forEach(b => b.onclick = () => openSession({ cat: b.dataset.add, date: isCurrent ? ymd(new Date()) : ymd(we) }));
+}
+// ---------- coach plan ----------
+const COACH_GROUPS = [...['endgames', 'analysis', 'tactics', 'openings'].map(k => [k, CATS[k].label, CATS[k].color]), ['other', 'Other / data upkeep', 'var(--muted)']];
+let pendingTaskId = null; // task whose "Log" button opened the session dialog
+function renderCoach() {
+  const p = data.coach, box = $('coachTasks');
+  if (!p || !p.tasks?.length) {
+    $('coachMeta').textContent = ''; $('coachProgress').textContent = '';
+    box.innerHTML = '<div class="empty">No coach plan yet. Ask Claude for a weekly coach review: its suggestions land here as tasks you can tick off.</div>';
+    return;
+  }
+  const curWeek = ymd(weekStartOf(new Date()));
+  const wk = p.week ? parseYmd(p.week) : null;
+  const stale = p.week && p.week < curWeek;
+  const reviewLink = p.review && !ON_PAGES ? ` · from <a href="${esc(p.review)}" target="_blank" rel="noopener">review ${esc(p.review.replace(/^.*\//, '').replace(/\.md$/, ''))}</a>` : '';
+  $('coachMeta').innerHTML = (wk ? `· week of ${esc(fmtDate(wk))} – ${esc(fmtDate(addDays(wk, 6)))}` : '') + reviewLink +
+    (stale ? ' · <span style="color:var(--bad)">from an earlier week: ask for a new review</span>' : '');
+  const tasks = p.tasks.filter(t => t.kind !== 'rule'), rules = p.tasks.filter(t => t.kind === 'rule');
+  const nDone = tasks.filter(t => t.done).length;
+  $('coachProgress').innerHTML = tasks.length ? `<b style="color:var(--ink)">${nDone} / ${tasks.length}</b> done` : '';
+  const row = t => {
+    const c = CATS[t.cat], color = c ? c.color : 'var(--ink-2)';
+    const sess = t.sessionId && data.sessions.find(s => s.id === t.sessionId);
+    const doneOn = sess ? parseYmd(sess.date) : t.doneAt ? new Date(t.doneAt) : null;
+    const doneTip = t.done ? `Done${doneOn ? ' ' + fmtDate(doneOn) : ''}${sess ? ` (logged session: ${sess.minutes} min${sess.topic ? ', ' + sess.topic : ''})` : ''}. Click to undo.` : 'Mark as done';
+    return `<div class="task ${t.done ? 'done' : ''}">
+      <button class="box" data-tick="${esc(t.id)}" style="${t.done ? `background:${color}` : ''}" data-tip="${esc(doneTip)}" aria-label="${t.done ? 'Undo' : 'Mark done'}: ${esc(t.text)}">${t.done ? '✓' : ''}</button>
+      <div><div class="txt">${esc(t.text)}</div>${t.detail ? `<div class="det">${esc(t.detail)}</div>` : ''}</div>
+      <div class="side">${t.url ? `<a class="small" href="${esc(t.url)}" target="_blank" rel="noopener" style="padding:2px 4px">Game ↗</a>` : ''}${c && !t.done ? `<button class="link" data-logtask="${esc(t.id)}" title="Log a ${c.label} session for this task; saving it ticks the task">Log</button>` : doneOn && t.done ? `<span class="small muted">${esc(fmtDate(doneOn))}</span>` : ''}</div>
+    </div>`;
+  };
+  let html = '<div class="coach-groups">';
+  for (const [k, label, color] of COACH_GROUPS) {
+    const mine = tasks.filter(t => (CATS[t.cat] ? t.cat : 'other') === k);
+    if (!mine.length) continue;
+    html += `<div class="coach-group"><h3><span class="dot" style="background:${color}"></span>${esc(label)} <span class="muted" style="font-weight:400">${mine.filter(t => t.done).length}/${mine.length}</span></h3>${mine.map(row).join('')}</div>`;
+  }
+  html += '</div>';
+  if (rules.length) html += `<div class="rules"><b>Rules for the week</b> <span class="muted small">(habits, nothing to tick)</span><ul>${rules.map(r => `<li>${esc(r.text)}${r.detail ? ` <span class="muted">${esc(r.detail)}</span>` : ''}</li>`).join('')}</ul></div>`;
+  box.innerHTML = html;
+  box.querySelectorAll('[data-tick]').forEach(b => b.onclick = () => {
+    const t = data.coach.tasks.find(x => x.id === b.dataset.tick); if (!t) return;
+    if (t.done) { t.done = false; delete t.doneAt; delete t.sessionId; } else { t.done = true; t.doneAt = Date.now(); }
+    save(); renderCoach();
+  });
+  box.querySelectorAll('[data-logtask]').forEach(b => b.onclick = () => {
+    const t = data.coach.tasks.find(x => x.id === b.dataset.logtask); if (!t) return;
+    const pre = { cat: t.cat };
+    if (t.topic) pre.topic = t.topic;
+    if (t.source && CATS[t.cat].sources.includes(t.source)) pre.source = t.source;
+    if (t.minutes) pre.minutes = t.minutes;
+    const gid = (t.url || '').match(/lichess\.org\/([A-Za-z0-9]{8})/)?.[1];
+    if (t.cat === 'analysis' && gid) { Object.assign(pre, gamePrefill(gid) || { source: 'Own Lichess game', game: { url: t.url } }); }
+    openSession(pre);
+    pendingTaskId = t.id;
+  });
+}
+
+$('weekPrev').onclick = () => { viewWeek = addDays(viewWeek, -7); renderTargets(); };
+$('weekNext').onclick = () => { viewWeek = addDays(viewWeek, 7); renderTargets(); };
+
+function renderBooks() {
+  const ul = $('silmanList');
+  ul.innerHTML = SILMAN.map((s, i) => {
+    const st = data.books.silman[i] || '';
+    return `<li class="${st}" data-i="${i}"><span class="box">${st === 'done' ? '✓' : st === 'prog' ? '•' : ''}</span><span class="lbl">${esc(s)}</span>${st === 'prog' ? '<span class="tag">in progress</span>' : ''}</li>`;
+  }).join('');
+  ul.querySelectorAll('li').forEach(li => li.onclick = () => {
+    const i = li.dataset.i, cur = data.books.silman[i] || '';
+    data.books.silman[i] = cur === '' ? 'prog' : cur === 'prog' ? 'done' : '';
+    save(); renderBooks();
+  });
+  const sel = $('stepBook');
+  if (!sel.options.length) sel.innerHTML = STEP_BOOKS.map(b => `<option>${b}</option>`).join('');
+  sel.value = data.books.stepBook;
+  $('stepPage').value = data.books.stepPage || '';
+}
+$('stepBook').onchange = e => { data.books.stepBook = e.target.value; save(); };
+$('stepPage').onchange = e => { data.books.stepPage = e.target.value; save(); };
+
+function renderHistory() {
+  $('histLegend').innerHTML = CAT_KEYS.map(k => `<span><span class="dot" style="background:${CATS[k].color}"></span>${CATS[k].label}</span>`).join('') + `<span><svg width="16" height="8"><line x1="0" y1="4" x2="16" y2="4" stroke="var(--ink-2)" stroke-width="2" stroke-dasharray="3 2"/></svg>Plan</span>`;
+  const N = 10, cur = weekStartOf(new Date());
+  const weeks = [];
+  for (let i = N - 1; i >= 0; i--) {
+    const ws = addDays(cur, -7 * i), tg = targetsFor(ws), ss = sessionsInWeek(ws);
+    const by = {}; CAT_KEYS.forEach(k => by[k] = ss.filter(s => s.cat === k).reduce((a, s) => a + s.minutes, 0));
+    weeks.push({ ws, by, total: Object.values(by).reduce((a, b) => a + b, 0), plan: CAT_KEYS.reduce((a, k) => a + tg[k].count * tg[k].minutes, 0) });
+  }
+  const W = 520, H = 200, L = 34, R = 8, T = 8, B = 22;
+  const maxV = Math.max(60, ...weeks.map(w => Math.max(w.total, w.plan)));
+  const stepH = maxV > 480 ? 120 : 60;
+  const top = Math.ceil(maxV / stepH) * stepH;
+  const y = v => T + (H - T - B) * (1 - v / top);
+  const bw = (W - L - R) / N, barW = Math.min(30, bw * 0.6);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Training minutes per week">`;
+  for (let v = 0; v <= top; v += stepH) {
+    svg += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${v ? 'var(--grid)' : 'var(--axis)'}" stroke-width="1"/>`;
+    svg += `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v / 60}h</text>`;
+  }
+  weeks.forEach((w, i) => {
+    const cx = L + bw * i + bw / 2, x = cx - barW / 2;
+    let acc = 0;
+    const segs = CAT_KEYS.filter(k => w.by[k] > 0);
+    segs.forEach((k, j) => {
+      const y0 = y(acc), y1 = y(acc + w.by[k]);
+      const gap = j > 0 ? 2 : 0;
+      const h = Math.max(0, y0 - y1 - gap);
+      const isTop = j === segs.length - 1;
+      if (isTop && h > 4) svg += `<path d="M${x},${y0 - gap} V${y1 + 4} Q${x},${y1} ${x + 4},${y1} H${x + barW - 4} Q${x + barW},${y1} ${x + barW},${y1 + 4} V${y0 - gap} Z" fill="${CATS[k].color}"/>`;
+      else svg += `<rect x="${x}" y="${y1}" width="${barW}" height="${h}" fill="${CATS[k].color}"/>`;
+      acc += w.by[k];
+    });
+    svg += `<line x1="${x - 4}" x2="${x + barW + 4}" y1="${y(w.plan)}" y2="${y(w.plan)}" stroke="var(--ink-2)" stroke-width="2" stroke-dasharray="3 2"/>`;
+    svg += `<text x="${cx}" y="${H - 6}" text-anchor="middle">${w.ws.getDate()}.${w.ws.getMonth() + 1}.</text>`;
+    const tipTxt = `Week of ${fmtDate(w.ws)}\n` + CAT_KEYS.map(k => `${CATS[k].label}: ${fmtMin(w.by[k])}`).join('\n') + `\nTotal: ${fmtMin(w.total)} of ${fmtMin(w.plan)} planned`;
+    svg += `<rect x="${L + bw * i}" y="${T}" width="${bw}" height="${H - T - B}" fill="transparent" data-tip="${esc(tipTxt)}"/>`;
+  });
+  svg += '</svg>';
+  $('histChart').innerHTML = svg;
+}
+
+function renderHeat() {
+  const byDay = {};
+  data.sessions.forEach(s => byDay[s.date] = (byDay[s.date] || 0) + s.minutes);
+  const start = addDays(weekStartOf(new Date()), -7 * 19), t = today();
+  let html = '';
+  for (let i = 0; i < 140; i++) {
+    const d = addDays(start, i), k = ymd(d), m = byDay[k] || 0;
+    if (d > t) { html += '<div class="future"></div>'; continue; }
+    const lvl = m === 0 ? 0 : m <= 15 ? 1 : m <= 30 ? 2 : m <= 60 ? 3 : 4;
+    html += `<div style="background:var(--h${lvl})" data-tip="${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}\n${m ? fmtMin(m) + ' training' : 'No training'}"></div>`;
+  }
+  $('heat').innerHTML = html;
+}
+
+// ---------- week summary for the coach ----------
+$('copySummary').onclick = async () => {
+  const ws = viewWeek, tg = targetsFor(ws), ss = sessionsInWeek(ws);
+  let txt = `Chess training — week of ${ymd(ws)}\n`;
+  for (const k of CAT_KEYS) {
+    const mine = ss.filter(s => s.cat === k);
+    txt += `\n${CATS[k].label}: ${mine.length}/${tg[k].count} (${fmtMin(mine.reduce((a, s) => a + s.minutes, 0))})\n`;
+    mine.forEach(s => txt += `  - ${s.date} ${s.minutes}min ${s.source || ''}${s.topic ? ' – ' + s.topic : ''}${s.focus ? ' [' + FOCUS[s.focus - 1] + ']' : ''}${s.notes ? '\n    ' + s.notes : ''}${s.game?.lessons ? '\n    Lessons: ' + s.game.lessons : ''}\n`);
+  }
+  const cp = data.coach;
+  if (cp?.tasks?.length) {
+    txt += `\nCoach plan (${cp.review || 'review'}, week of ${cp.week || '?'}):\n`;
+    cp.tasks.filter(t => t.kind !== 'rule').forEach(t => txt += `  [${t.done ? 'x' : ' '}] ${t.text}${t.done && t.doneAt ? ` (done ${ymd(new Date(t.doneAt))})` : ''}\n`);
+  }
+  await navigator.clipboard.writeText(txt).then(() => toast('Week summary copied'), () => alert(txt));
+};
+
+// ---------- session dialog ----------
+let editing = null, dlgCat = 'tactics', dlgFocus = 0;
+const dlg = $('dlg');
+function renderCatSeg() {
+  $('catSeg').innerHTML = CAT_KEYS.map(k => `<button type="button" data-k="${k}" class="${k === dlgCat ? 'on' : ''}"><span class="dot" style="background:${CATS[k].color}"></span>${CATS[k].label}</button>`).join('');
+  $('catSeg').querySelectorAll('button').forEach(b => b.onclick = () => { setCat(b.dataset.k, true); });
+}
+function setCat(k, resetMinutes) {
+  const prevSource = $('fSource').value;
+  dlgCat = k; renderCatSeg();
+  $('fSource').innerHTML = CATS[k].sources.map(s => `<option>${esc(s)}</option>`).join('');
+  if (CATS[k].sources.includes(prevSource)) $('fSource').value = prevSource;
+  if (resetMinutes) $('fMin').value = data.targets[k].minutes;
+  $('gameFields').hidden = k !== 'analysis';
+  const topics = [...new Set(data.sessions.filter(s => s.cat === k && s.topic).map(s => s.topic))].slice(-30);
+  $('topicList').innerHTML = topics.map(t => `<option value="${esc(t)}">`).join('');
+}
+function renderFocus() {
+  $('focusSeg').innerHTML = FOCUS.map((f, i) => `<button type="button" class="${dlgFocus === i + 1 ? 'on' : ''}" data-i="${i + 1}">${f}</button>`).join('');
+  $('focusSeg').querySelectorAll('button').forEach(b => b.onclick = () => { dlgFocus = dlgFocus === +b.dataset.i ? 0 : +b.dataset.i; renderFocus(); });
+}
+$('minChips').innerHTML = [10, 15, 20, 30, 45, 60].map(m => `<button type="button" data-m="${m}">${m} min</button>`).join('');
+$('minChips').onclick = e => { const b = e.target.closest('button'); if (b) $('fMin').value = b.dataset.m; };
+$('mistakeChecks').innerHTML = MISTAKES.map((m, i) => `<label><input type="checkbox" value="${esc(m)}" id="mk${i}">${esc(m)}</label>`).join('');
+
+function openSession(s = {}) {
+  editing = s.id ? s : null;
+  $('dlgTitle').textContent = editing ? 'Edit session' : 'Log training';
+  $('dlgDelete').hidden = !editing;
+  $('fSource').innerHTML = '';
+  setCat(s.cat || 'tactics', false);
+  $('fDate').value = s.date || ymd(new Date());
+  $('fMin').value = s.minutes || data.targets[dlgCat].minutes;
+  if (s.source) $('fSource').value = s.source;
+  else if (dlgCat === 'tactics' && data.books.stepBook) $('fSource').value = 'Step method workbook';
+  $('fTopic').value = s.topic ?? (dlgCat === 'tactics' && $('fSource').value === 'Step method workbook' ? data.books.stepBook : '');
+  $('fNotes').value = s.notes || '';
+  dlgFocus = s.focus || 0; renderFocus();
+  const g = s.game || {};
+  $('gUrl').value = g.url || ''; $('gGameDate').value = g.playedOn || '';
+  $('gColor').value = g.color || ''; $('gResult').value = g.result || ''; $('gTc').value = g.timeControl || '';
+  $('gOpp').value = g.opponent || ''; $('gOppR').value = g.oppRating || ''; $('gMyR').value = g.myRating || '';
+  $('gOpening').value = g.opening || ''; $('gCritical').value = g.critical || ''; $('gLessons').value = g.lessons || '';
+  MISTAKES.forEach((m, i) => $('mk' + i).checked = (g.mistakes || []).includes(m));
+  dlg.showModal();
+}
+$('fab').onclick = () => openSession({});
+$('dlgCancel').onclick = () => dlg.close();
+dlg.addEventListener('close', () => { pendingTaskId = null; });
+$('dlgDelete').onclick = () => {
+  if (!editing || !confirm('Delete this session?')) return;
+  data.sessions = data.sessions.filter(s => s.id !== editing.id);
+  save(); dlg.close(); renderAll(); toast('Session deleted');
+};
+$('sessForm').onsubmit = e => {
+  e.preventDefault();
+  // A sync may have replaced `data` while the dialog was open: edit the current copy of the session.
+  if (editing) {
+    const cur = data.sessions.find(x => x.id === editing.id);
+    if (cur) editing = cur; else data.sessions.push(editing); // deleted on another device meanwhile: keep the edit
+  }
+  const s = editing || { id: uid(), createdAt: Date.now() };
+  s.cat = dlgCat; s.date = $('fDate').value; s.minutes = Math.max(1, +$('fMin').value || 0);
+  s.source = $('fSource').value; s.topic = $('fTopic').value.trim(); s.focus = dlgFocus; s.notes = $('fNotes').value.trim();
+  if (dlgCat === 'analysis') {
+    const url = $('gUrl').value.trim();
+    s.game = {
+      url, lichessId: (url.match(/lichess\.org\/([A-Za-z0-9]{8})/) || [])[1] || '',
+      playedOn: $('gGameDate').value, color: $('gColor').value, result: $('gResult').value, timeControl: $('gTc').value.trim(),
+      opponent: $('gOpp').value.trim(), oppRating: +$('gOppR').value || null, myRating: +$('gMyR').value || null,
+      opening: $('gOpening').value.trim(), mistakes: MISTAKES.filter((m, i) => $('mk' + i).checked),
+      critical: $('gCritical').value.trim(), lessons: $('gLessons').value.trim(),
+    };
+  } else delete s.game;
+  if (!editing) data.sessions.push(s);
+  const task = !editing && pendingTaskId && data.coach?.tasks?.find(t => t.id === pendingTaskId);
+  if (task) Object.assign(task, { done: true, doneAt: Date.now(), sessionId: s.id });
+  data.sessions.sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt || 0) - (b.createdAt || 0));
+  save(); dlg.close(); renderAll();
+  toast(editing ? 'Session updated' : task ? `${CATS[s.cat].label} logged ✓ · coach task ticked` : `${CATS[s.cat].label} logged ✓`);
+};
+
+// ---------- log view ----------
+$('logFilter').innerHTML = '<option value="">All categories</option>' + CAT_KEYS.map(k => `<option value="${k}">${CATS[k].label}</option>`).join('');
+$('logFilter').onchange = renderLog;
+function renderLog() {
+  const f = $('logFilter').value;
+  const list = data.sessions.filter(s => !f || s.cat === f).slice().reverse();
+  if (!list.length) { $('logTable').innerHTML = '<div class="empty">No sessions yet. Use “+ Log training” to add your first one.</div>'; return; }
+  let html = '<table><thead><tr><th>Date</th><th>Category</th><th class="num">Min</th><th>Source</th><th>Topic</th><th>How</th><th>Notes</th><th></th></tr></thead><tbody>';
+  let lastWeek = '';
+  for (const s of list) {
+    const wk = ymd(weekStartOf(parseYmd(s.date)));
+    if (wk !== lastWeek) {
+      const ws = parseYmd(wk);
+      const tot = sessionsInWeek(ws).filter(x => !f || x.cat === f).reduce((a, x) => a + x.minutes, 0);
+      html += `<tr><td colspan="8" style="padding-top:14px;font-weight:600;border-bottom:1px solid var(--axis)">Week of ${fmtDate(ws)} <span class="muted" style="font-weight:400">· ${fmtMin(tot)}</span></td></tr>`;
+      lastWeek = wk;
+    }
+    html += `<tr><td>${parseYmd(s.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</td>
+      <td><span class="dot" style="background:${CATS[s.cat].color}"></span> ${CATS[s.cat].label}</td>
+      <td class="num">${s.minutes}</td><td>${esc(s.source)}</td><td>${esc(s.topic)}${s.game?.opponent ? ' vs ' + esc(s.game.opponent) : ''}</td>
+      <td>${s.focus ? FOCUS[s.focus - 1].split(' ')[0] : ''}</td><td class="small">${esc(s.notes)}</td>
+      <td><button class="link" data-edit="${s.id}">Edit</button></td></tr>`;
+  }
+  html += '</tbody></table>';
+  $('logTable').innerHTML = html;
+  $('logTable').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openSession(data.sessions.find(s => s.id === b.dataset.edit)));
+}
+
+// ---------- games view ----------
+function renderGames() {
+  const games = data.sessions.filter(s => s.cat === 'analysis' && s.game).slice().reverse();
+  // mistakes chart
+  const counts = MISTAKES.map(m => ({ m, n: games.filter(g => g.game.mistakes?.includes(m)).length })).sort((a, b) => b.n - a.n);
+  const max = Math.max(1, ...counts.map(c => c.n));
+  $('mistakeChart').innerHTML = games.length
+    ? counts.map(c => `<div class="hbar" data-tip="${esc(c.m)}: ${c.n} of ${games.length} games"><span>${esc(c.m)}</span><div class="track"><div class="fill" style="width:${c.n / max * 100}%"></div></div><span class="num">${c.n}</span></div>`).join('')
+    : '<div class="empty">Analyze a game to see which mistakes come up most often.</div>';
+  // results
+  const r = { W: 0, D: 0, L: 0 }; games.forEach(g => { if (r[g.game.result] !== undefined) r[g.game.result]++; });
+  const openings = {}; games.forEach(g => { if (g.game.opening) { const o = g.game.opening.split(':')[0]; openings[o] = (openings[o] || 0) + 1; } });
+  const topOpen = Object.entries(openings).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  $('gameSummary').innerHTML = games.length ? `<div class="hero" style="font-size:26px"><span class="res-W">${r.W}W</span> · <span class="res-D">${r.D}D</span> · <span class="res-L">${r.L}L</span></div>
+    <div class="sub">${games.length} game${games.length === 1 ? '' : 's'} analyzed</div>
+    ${topOpen.length ? `<div style="margin-top:12px" class="small"><div class="muted">Most analyzed openings</div>${topOpen.map(([o, n]) => `<div>${esc(o)} <span class="muted">· ${n}</span></div>`).join('')}</div>` : ''}` : '<div class="empty">No games analyzed yet.</div>';
+  // list
+  $('gameList').innerHTML = games.length ? games.map(s => {
+    const g = s.game;
+    return `<div class="game-card"><div class="head">
+      <span class="res-${g.result || 'D'}">${{ W: 'Win', D: 'Draw', L: 'Loss' }[g.result] || '–'}</span>
+      <b>${g.color ? esc(g.color) + ' ' : ''}vs ${esc(g.opponent || '?')}${g.oppRating ? ' (' + g.oppRating + ')' : ''}</b>
+      <span class="muted small">${esc(g.timeControl)} · ${esc(g.opening)} · ${g.playedOn ? 'played ' + esc(g.playedOn) + ' · ' : ''}analyzed ${esc(s.date)}</span>
+      ${g.url ? `<a href="${esc(g.url)}" target="_blank" rel="noopener" class="small">Open on Lichess ↗</a>` : ''}
+      <button class="link" data-edit="${s.id}" style="margin-left:auto">Edit</button></div>
+      <div>${(g.mistakes || []).map(m => `<span class="tag">${esc(m)}</span>`).join('')}</div>
+      <div class="body">${g.critical ? `<b>Critical moments:</b> ${esc(g.critical)}\n` : ''}${g.lessons ? `<b>Lessons:</b> ${esc(g.lessons)}` : ''}</div></div>`;
+  }).join('') : '<div class="empty">Log a “Game analysis” session, or click “Analyze” next to a Lichess game on the dashboard.</div>';
+  $('gameList').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openSession(data.sessions.find(s => s.id === b.dataset.edit)));
+}
+
+// ---------- settings view ----------
+function renderSettings() {
+  $('lichessUser').value = data.settings.lichessUser || '';
+  $('targetEditor').innerHTML = CAT_KEYS.map(k => `<div class="row" style="align-items:center;margin-bottom:8px">
+    <div style="flex:1.4;display:flex;align-items:center;gap:8px"><span class="dot" style="background:${CATS[k].color}"></span>${CATS[k].label}</div>
+    <div style="flex:1"><input type="number" min="0" max="21" id="tc-${k}" value="${data.targets[k].count}" aria-label="${CATS[k].label} sessions"></div>
+    <span class="muted">×</span>
+    <div style="flex:1"><input type="number" min="1" max="240" id="tm-${k}" value="${data.targets[k].minutes}" aria-label="${CATS[k].label} minutes"></div>
+    <span class="muted">min</span></div>`).join('');
+  const upd = () => { const t = CAT_KEYS.reduce((a, k) => a + (+$('tc-' + k).value || 0) * (+$('tm-' + k).value || 0), 0); $('targetTotal').textContent = `Total planned: ${fmtMin(t)} per week`; };
+  $('targetEditor').oninput = upd; upd();
+}
+$('saveTargets').onclick = () => {
+  CAT_KEYS.forEach(k => data.targets[k] = { count: Math.max(0, +$('tc-' + k).value || 0), minutes: Math.max(1, +$('tm-' + k).value || 1) });
+  data.weekTargets[ymd(weekStartOf(new Date()))] = structuredClone(data.targets);
+  save(); renderAll(); toast('Targets saved');
+};
+$('saveLichess').onclick = () => { data.settings.lichessUser = $('lichessUser').value.trim(); save(); loadLichess(true); toast('Loading Lichess data…'); };
+
+// ---------- lichess ----------
+let lichess = JSON.parse(localStorage.getItem(LICHESS_KEY) || 'null');
+async function loadLichess(force) {
+  const u = data.settings.lichessUser;
+  if (!u) { lichess = null; renderLichess(); return; }
+  if (!force && lichess && lichess.user?.toLowerCase() === u.toLowerCase() && Date.now() - lichess.fetchedAt < 20 * 60 * 1000) { renderLichess(); return; }
+  $('lichessRatings').innerHTML = '<div class="empty">Loading…</div>';
+  try {
+    const since = Math.min(weekStartOf(new Date()).getTime(), Date.now() - 14 * 864e5);
+    const [profile, history, gamesTxt] = await Promise.all([
+      fetch(`https://lichess.org/api/user/${encodeURIComponent(u)}`).then(r => { if (!r.ok) throw new Error(r.status === 404 ? 'User not found' : 'HTTP ' + r.status); return r.json(); }),
+      fetch(`https://lichess.org/api/user/${encodeURIComponent(u)}/rating-history`).then(r => r.ok ? r.json() : []),
+      fetch(`https://lichess.org/api/games/user/${encodeURIComponent(u)}?since=${since}&max=60&perfType=${SHOWN_SPEEDS.join(',')}&opening=true&moves=false`, { headers: { Accept: 'application/x-ndjson' } }).then(r => r.ok ? r.text() : ''),
+    ]);
+    const games = gamesTxt.split('\n').filter(Boolean).map(l => JSON.parse(l));
+    lichess = { user: profile.username || u, fetchedAt: Date.now(), perfs: profile.perfs || {}, history, games };
+    localStorage.setItem(LICHESS_KEY, JSON.stringify(lichess));
+  } catch (e) {
+    $('lichessRatings').innerHTML = `<div class="empty">Could not load Lichess data (${esc(e.message)}).</div>`;
+    return;
+  }
+  renderLichess();
+}
+$('lichessRefresh').onclick = () => loadLichess(true);
+
+function ratingAt(history, perfName, beforeMs) {
+  const h = history.find(x => x.name.toLowerCase() === perfName);
+  if (!h) return null;
+  let r = null;
+  for (const [y, m, d, v] of h.points) { if (new Date(y, m, d).getTime() < beforeMs) r = v; else break; }
+  return r;
+}
+function myGameView(g) {
+  const u = lichess.user.toLowerCase();
+  const white = g.players.white, black = g.players.black;
+  const meWhite = white.user?.id === u || white.user?.name?.toLowerCase() === u;
+  const me = meWhite ? white : black, opp = meWhite ? black : white;
+  const res = !g.winner ? 'D' : (g.winner === 'white') === meWhite ? 'W' : 'L';
+  const tc = g.clock ? `${g.clock.initial / 60}+${g.clock.increment}` : g.speed;
+  return { id: g.id, meWhite, me, opp, res, tc, speed: g.speed, rated: g.rated, date: new Date(g.createdAt), opening: g.opening?.name || '', finished: !['created', 'started'].includes(g.status) };
+}
+function renderLichess() {
+  if (!data.settings.lichessUser) { $('lichessRatings').innerHTML = '<div class="empty">Set your Lichess username in Settings.</div>'; $('lichessWeek').innerHTML = $('lichessGames').innerHTML = '<div class="empty">No data yet.</div>'; return; }
+  if (!lichess) return;
+  const ws = weekStartOf(new Date()).getTime();
+  // ratings
+  const perfs = SHOWN_RATINGS.filter(k => lichess.perfs[k]).map(k => [k, PERF_LABELS[k]]);
+  $('lichessRatings').innerHTML = perfs.map(([k, lbl]) => {
+    const p = lichess.perfs[k], prev = ratingAt(lichess.history, k === 'puzzle' ? 'puzzles' : k, ws);
+    const d = prev != null ? p.rating - prev : null;
+    const cls = d > 0 ? 'delta-up' : d < 0 ? 'delta-down' : 'delta-flat';
+    return `<div class="rating" data-tip="${lbl}: ${p.rating}${p.prov ? ' (provisional)' : ''}\n${p.games} games${d != null ? `\nThis week: ${d > 0 ? '+' : ''}${d}` : ''}"><div class="k">${lbl}</div><div class="v">${p.rating}${p.prov ? '?' : ''}</div><div class="${cls}">${d == null ? '&nbsp;' : d > 0 ? `▲ +${d} this week` : d < 0 ? `▼ ${d} this week` : '± 0 this week'}</div></div>`;
+  }).join('') + `<div class="small muted" style="width:100%">Updated ${new Date(lichess.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>`;
+  // weekly stats
+  const all = lichess.games.map(myGameView).filter(g => g.finished && SHOWN_SPEEDS.includes(g.speed));
+  const week = all.filter(g => g.date.getTime() >= ws);
+  if (!week.length) $('lichessWeek').innerHTML = '<div class="empty">No rapid or classical games on Lichess this week yet.</div>';
+  else {
+    const bySpeed = {};
+    week.forEach(g => { const b = bySpeed[g.speed] ||= { n: 0, W: 0, D: 0, L: 0, diff: 0 }; b.n++; b[g.res]++; if (g.rated) b.diff += g.me.ratingDiff || 0; });
+    const tot = { W: 0, D: 0, L: 0 }; week.forEach(g => tot[g.res]++);
+    $('lichessWeek').innerHTML = `<div class="hero" style="font-size:26px">${week.length} game${week.length === 1 ? '' : 's'}</div>
+      <div class="sub" style="margin-bottom:10px"><span class="res-W">${tot.W} won</span> · <span class="res-D">${tot.D} drawn</span> · <span class="res-L">${tot.L} lost</span> · score ${Math.round((tot.W + tot.D / 2) / week.length * 100)}%</div>
+      <table><thead><tr><th>Speed</th><th class="num">Games</th><th class="num">W / D / L</th><th class="num">Rating ±</th></tr></thead><tbody>
+      ${Object.entries(bySpeed).map(([s, b]) => `<tr><td>${esc(PERF_LABELS[s] || s)}</td><td class="num">${b.n}</td><td class="num">${b.W} / ${b.D} / ${b.L}</td><td class="num ${b.diff > 0 ? 'delta-up' : b.diff < 0 ? 'delta-down' : ''}" style="font-size:13px">${b.diff > 0 ? '+' : ''}${b.diff}</td></tr>`).join('')}
+      </tbody></table>`;
+  }
+  // recent games
+  const analyzed = new Set(data.sessions.filter(s => s.game?.lichessId).map(s => s.game.lichessId));
+  const recent = all.slice(0, 10);
+  $('lichessGames').innerHTML = recent.length ? `<table><tbody>${recent.map(g => `<tr>
+      <td class="res-${g.res}">${g.res}</td>
+      <td><a href="https://lichess.org/${g.id}${g.meWhite ? '' : '/black'}" target="_blank" rel="noopener">vs ${esc(g.opp.user?.name || 'Anonymous')}</a> <span class="muted">(${g.opp.rating ?? '?'})</span><div class="small muted">${esc(g.tc)} · ${esc(g.opening.split(':')[0])}</div></td>
+      <td class="small muted">${fmtDate(g.date)}</td>
+      <td>${analyzed.has(g.id) ? '<span class="tag">analyzed ✓</span>' : `<button class="link" data-analyze="${g.id}">Analyze</button>`}</td></tr>`).join('')}</tbody></table>`
+    : '<div class="empty">No rapid or classical games in the last 2 weeks.</div>';
+  $('lichessGames').querySelectorAll('[data-analyze]').forEach(b => b.onclick = () => openSession(gamePrefill(b.dataset.analyze)));
+}
+// Session prefill for analysing a Lichess game from the cached game list (null if the game isn't cached).
+function gamePrefill(id) {
+  const raw = lichess?.games?.find(x => x.id === id);
+  if (!raw) return null;
+  const g = myGameView(raw);
+  return { cat: 'analysis', source: 'Own Lichess game', game: {
+    url: `https://lichess.org/${g.id}${g.meWhite ? '' : '/black'}`, playedOn: ymd(g.date), color: g.meWhite ? 'White' : 'Black', result: g.res,
+    timeControl: g.tc, opponent: g.opp.user?.name || 'Anonymous', oppRating: g.opp.rating, myRating: g.me.rating, opening: g.opening } };
+}
+
+// ---------- boot ----------
+function renderAll() { renderDashboard(); renderLog(); renderGames(); renderSettings(); }
+if (ON_PAGES) $('navLichess').hidden = true; // not published (yet)
+snapshotCurrentWeek();
+renderAll();
+renderSyncForm();
+restoreHandle();
+syncNow();
+loadLichess(false);
+</script>
+</body>
+</html>
