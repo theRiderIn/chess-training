@@ -1,0 +1,2268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lichess performance</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#2a78d6">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface: #fcfcfb;
+  --surface-2: #f0efec;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11,11,11,0.10);
+  --c1: #2a78d6; /* tactics */
+  --c2: #eb6834; /* endgames */
+  --c3: #1baf7a; /* openings */
+  --c4: #eda100; /* analysis */
+  --good: #006300;
+  --bad: #d03b3b;
+  --accent: #2a78d6;
+  --data: #a3a29a;        /* default grey for data marks */
+  --data-faint: #d9d8d0;  /* small samples */
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface: #1a1a19;
+    --surface-2: #262624;
+    --ink: #ffffff;
+    --ink-2: #c3c2b7;
+    --muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255,255,255,0.10);
+    --c1: #3987e5; --c2: #d95926; --c3: #199e70; --c4: #c98500;
+    --good: #0ca30c; --bad: #e66767; --accent: #3987e5;
+    --data: #6b6a65; --data-faint: #34332f;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; overflow-x: hidden; }
+a { color: var(--accent); }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+/* header + filter bar */
+header.top { display: flex; align-items: center; gap: 10px 16px; padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+header.top h1 { font-size: 18px; margin: 0; white-space: nowrap; }
+.spacer { flex: 1; }
+.userform { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.userform input { width: 170px; padding: 7px 9px; border: 1px solid var(--axis); border-radius: 8px; background: var(--page); font-size: 14px; }
+.btn { font-size: 14px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; }
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+.btn.primary:hover { background: var(--accent); filter: brightness(1.1); }
+.btn.small { font-size: 12px; padding: 4px 10px; }
+.btn[disabled] { opacity: .5; cursor: default; }
+button.link { background: none; border: 0; color: var(--accent); cursor: pointer; font-size: 13px; padding: 2px 4px; text-align: left; }
+button.link:hover { text-decoration: underline; }
+select { padding: 6px 8px; border: 1px solid var(--axis); border-radius: 8px; background: var(--page); font-size: 13px; }
+input[type=date] { padding: 5px 7px; border: 1px solid var(--axis); border-radius: 8px; background: var(--page); font-size: 13px; }
+details.help { position: relative; }
+details.help summary { cursor: pointer; list-style: none; font-size: 13px; color: var(--accent); padding: 6px 4px; }
+details.help summary::-webkit-details-marker { display: none; }
+details.help .pop { position: absolute; right: 0; top: 100%; width: min(560px, 92vw); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; z-index: 40; box-shadow: 0 8px 28px rgba(0,0,0,.18); font-size: 13px; max-height: 70vh; overflow: auto; }
+details.help .pop h4 { margin: 10px 0 2px; font-size: 13px; }
+details.help .pop p { margin: 0 0 6px; color: var(--ink-2); }
+
+.filterbar { background: var(--surface); border-bottom: 1px solid var(--border); padding: 8px 20px 6px; position: static; z-index: 30; }
+@media (min-width: 1000px) and (min-height: 760px) { .filterbar { position: sticky; top: 0; } }
+.frow { display: flex; gap: 6px 18px; flex-wrap: wrap; align-items: center; }
+.fgroup { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.fgroup > .lab { font-size: 12px; color: var(--muted); }
+.chip { font-size: 13px; padding: 4px 11px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; }
+.chip[aria-pressed=true] { background: var(--surface-2); border-color: var(--ink-2); font-weight: 600; }
+.chip:hover { background: var(--surface-2); }
+.statusline { font-size: 12.5px; color: var(--ink-2); margin-top: 5px; }
+.statusline b { color: var(--ink); font-weight: 600; }
+
+main { max-width: 1120px; margin: 0 auto; padding: 20px 20px 80px; }
+#banner > div { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; background: var(--surface); font-size: 14px; }
+#banner .err { background: color-mix(in srgb, var(--bad) 12%, var(--surface)); }
+#banner .warn { background: color-mix(in srgb, var(--c4) 16%, var(--surface)); }
+#banner progress { width: 220px; max-width: 100%; accent-color: var(--accent); }
+
+/* sections */
+section.sec { margin: 44px 0 0; scroll-margin-top: 110px; }
+section.sec > h2 { font-size: 20px; margin: 0 0 4px; }
+section.sec > .lead { color: var(--ink-2); font-size: 14px; margin: 0 0 18px; max-width: 70ch; }
+.cols { display: grid; gap: 28px 36px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cols > * { min-width: 0; }
+.cols.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 900px) { .cols, .cols.three { grid-template-columns: minmax(0, 1fr); } }
+figure.chart { margin: 0 0 30px; min-width: 0; }
+figure.chart h3 { font-size: 16.5px; line-height: 1.3; margin: 0 0 3px; font-weight: 600; }
+figure.chart .subtitle { margin: 0 0 8px; color: var(--muted); font-size: 12.5px; }
+figure.chart .note { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+figure.chart .plot { min-width: 0; position: relative; }
+.plot svg { display: block; max-width: 100%; overflow: visible; }
+svg text { fill: var(--muted); font-size: 11.5px; font-family: inherit; }
+svg text.val { fill: var(--ink-2); font-size: 12px; }
+svg text.lab { fill: var(--ink-2); font-size: 12px; }
+svg text.strong { fill: var(--ink); font-weight: 700; }
+svg text.acc { fill: var(--accent); font-weight: 600; }
+svg .grid { stroke: var(--grid); stroke-width: 1; shape-rendering: crispEdges; }
+svg .axis { stroke: var(--axis); stroke-width: 1; shape-rendering: crispEdges; }
+svg .hit { outline: none; }
+svg .hit:focus-visible rect.focusring, svg .hit:hover rect.focusring { stroke: var(--ink-2); stroke-width: 1; fill: color-mix(in srgb, var(--ink) 5%, transparent); }
+svg rect.focusring { fill: transparent; stroke: transparent; }
+svg .xh { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+.empty { color: var(--muted); font-size: 13.5px; padding: 10px 0; max-width: 60ch; }
+
+/* KPI + story */
+.story { list-style: none; padding: 0; margin: 0 0 22px; display: grid; gap: 10px; }
+.story li { display: flex; gap: 12px; align-items: baseline; font-size: 16px; line-height: 1.4; max-width: 80ch; }
+.story .mark { flex: none; width: 22px; font-weight: 700; text-align: center; }
+.story .mark.good { color: var(--good); } .story .mark.bad { color: var(--bad); } .story .mark.neutral { color: var(--muted); }
+.story b { font-weight: 700; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 18px 24px; margin: 8px 0 0; padding-top: 16px; border-top: 1px solid var(--grid); }
+.kpi .k { font-size: 12px; color: var(--muted); }
+.kpi .v { font-size: 26px; font-weight: 600; line-height: 1.15; }
+.kpi .d { font-size: 12.5px; color: var(--ink-2); }
+.up { color: var(--good); } .down { color: var(--bad); }
+.kpis .cmp { grid-column: 1 / -1; font-size: 12px; color: var(--muted); margin-top: -6px; }
+
+/* tables */
+.tablewrap { overflow-x: auto; max-width: 100%; }
+table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.t th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--axis); white-space: nowrap; }
+table.t th button { background: none; border: 0; padding: 0; color: inherit; cursor: pointer; font-weight: 500; font-size: 13px; }
+table.t th button:hover { color: var(--ink); }
+table.t td { padding: 6px 8px; border-bottom: 1px solid var(--grid); vertical-align: middle; }
+table.t td.num, table.t th.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.t tr.small td { color: var(--muted); }
+table.t tr.sel td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+table.t tr.click { cursor: pointer; }
+table.t tr.click:hover td { background: var(--surface-2); }
+/* family tree in the openings table */
+table.t .tog { display: inline-block; width: 18px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; line-height: 1; text-align: left; cursor: pointer; vertical-align: baseline; }
+table.t button.tog:hover { color: var(--ink); }
+table.t tr.lvl1 td:first-child { padding-left: 26px; }
+table.t tr.lvl2 td:first-child { padding-left: 44px; }
+table.t tr.lvl1 td, table.t tr.lvl2 td { border-bottom-style: dashed; }
+table.t tr.other td { color: var(--muted); font-style: italic; }
+table.t.tree td:first-child { min-width: 230px; }
+.wdl { display: inline-flex; width: 90px; height: 8px; vertical-align: middle; gap: 1px; }
+.wdl i { display: block; height: 8px; }
+.wdl .w { background: var(--ink-2); } .wdl .d { background: var(--axis); } .wdl .l { background: var(--bad); opacity: .8; }
+.arrow { font-weight: 700; }
+.arrow.up { color: var(--good); } .arrow.down { color: var(--bad); } .arrow.flat { color: var(--muted); }
+.res-W { color: var(--good); font-weight: 600; } .res-L { color: var(--bad); font-weight: 600; } .res-D { color: var(--ink-2); font-weight: 600; }
+
+/* opening controls */
+.ctl { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; margin: 0 0 16px; font-size: 13px; }
+.ctl label { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); }
+.ctl input[type=range] { width: 130px; accent-color: var(--accent); }
+.seg { display: inline-flex; gap: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; background: var(--surface); padding: 5px 12px; cursor: pointer; font-size: 13px; border-right: 1px solid var(--border); }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed=true] { background: var(--surface-2); font-weight: 600; }
+
+/* focus list */
+ol.focus { list-style: none; counter-reset: f; padding: 0; margin: 0; display: grid; gap: 26px; }
+ol.focus > li { counter-increment: f; display: grid; grid-template-columns: 34px 1fr; gap: 0 10px; }
+ol.focus > li::before { content: counter(f); font-size: 22px; font-weight: 700; color: var(--accent); line-height: 1.2; }
+ol.focus h3 { margin: 0 0 2px; font-size: 16.5px; }
+ol.focus .ev { color: var(--ink-2); font-size: 13.5px; margin: 0 0 6px; }
+ol.focus ul { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+ol.focus ul li { padding: 2px 0; color: var(--ink-2); }
+ol.focus ul li a { margin-right: 8px; }
+
+#tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--surface); font-size: 12px; padding: 6px 9px; border-radius: 6px; z-index: 100; display: none; white-space: pre-line; max-width: 280px; line-height: 1.35; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.loadfile { font-size: 12px; margin-top: 4px; }
+footer.foot { margin-top: 60px; color: var(--muted); font-size: 12px; }
+
+@media (max-width: 700px) {
+  header.top { padding: 10px 14px; }
+  .filterbar { position: static; padding: 8px 14px; }
+  main { padding: 14px 14px 60px; }
+  .userform input { width: 140px; }
+  .story li { font-size: 15px; }
+}
+@media print { .filterbar { position: static; } details.help, #banner button { display: none; } }
+
+/* svg colour classes (kept in CSS so light/dark follows the variables) */
+svg .fa { fill: var(--accent); } svg .fd { fill: var(--data); } svg .ff { fill: var(--data-faint); }
+svg .fgood { fill: var(--good); } svg .fbad { fill: var(--bad); } svg .fi { fill: var(--ink-2); } svg .fa2 { fill: var(--axis); }
+svg .fc1 { fill: var(--c1); } svg .fc2 { fill: var(--c2); } svg .fc3 { fill: var(--c3); } svg .fc4 { fill: var(--c4); }
+svg .mute { opacity: .55; }
+svg .sa { stroke: var(--accent); } svg .sd { stroke: var(--data); } svg .si { stroke: var(--ink-2); }
+svg .ring { stroke: var(--page); stroke-width: 2; }
+svg tspan.nn { fill: var(--muted); font-weight: 400; }
+svg .sw { stroke: var(--muted); }
+table.t td { white-space: nowrap; } table.t td:first-child { min-width: 150px; white-space: normal; }
+#banner .err, #banner .warn { display: block; }
+
+/* fix round */
+svg text { paint-order: stroke; stroke: var(--page); stroke-width: 3px; stroke-linejoin: round; }
+svg .shade { fill: var(--grid); opacity: .55; }
+svg text.shadelab { fill: var(--muted); font-size: 10.5px; }
+svg .swf { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+nav.jump { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: center; font-size: 13px; margin: 0 0 6px; }
+.kpi .s { font-size: 11.5px; color: var(--muted); min-height: 1em; }
+.leg { display: inline-flex; gap: 12px; flex-wrap: wrap; vertical-align: middle; margin-left: 4px; }
+.leg > span { display: inline-flex; align-items: center; gap: 5px; }
+i.lg { display: inline-block; width: 10px; height: 10px; border-radius: 2px; opacity: .55; }
+/* phones: filters and rarely used controls fold behind one button; first table column stays visible */
+#filterToggle { display: none; }
+@media (max-width: 700px) {
+  #filterToggle { display: block; width: 100%; text-align: left; font-size: 13px; padding: 9px 12px; }
+  body:not(.showfilters) .filterbar .frow, body:not(.showfilters) header.top .adv { display: none; }
+  header.top { position: relative; } details.help { position: static; } details.help .pop { left: 14px; right: 14px; width: auto; } /* help box spans the screen */
+  .filterbar .frow { margin-top: 10px; }
+  .chip { padding: 7px 12px; }
+  section.sec { scroll-margin-top: 10px; }
+  .userform input, select, input[type=date] { font-size: 16px; } /* below 16px iOS zooms in on focus */
+  nav.jump { gap: 4px 14px; } nav.jump button.link { padding: 6px 4px; }
+  table.t td:first-child, table.t th:first-child { position: sticky; left: 0; z-index: 1; background: var(--page); min-width: 130px; max-width: 170px; }
+  table.t.tree td:first-child { min-width: 160px; }
+  table.t tr.sel td:first-child { background: color-mix(in srgb, var(--accent) 8%, var(--page)); }
+  table.t tr.click:hover td:first-child { background: var(--surface-2); }
+  table.t .tog { width: 30px; padding: 8px 0; margin: -8px 0; }
+}
+i.lg.c1 { background: var(--c1); } i.lg.c2 { background: var(--c2); } i.lg.c3 { background: var(--c3); } i.lg.c4 { background: var(--c4); }
+</style>
+</head>
+<body>
+<header class="top">
+  <a href="index.html" id="backLink">&larr; Training dashboard</a>
+  <h1>Lichess performance</h1>
+  <form class="userform" id="userForm" autocomplete="off">
+    <label class="srOnly" for="user">Lichess username</label>
+    <input id="user" list="recentUsers" placeholder="Lichess username" spellcheck="false" autocapitalize="off">
+    <datalist id="recentUsers"></datalist>
+    <button class="btn primary" type="submit">Load</button>
+  </form>
+  <button class="btn" id="refresh" type="button" title="Fetch only games newer than the cached ones">Refresh</button>
+  <label class="small muted adv" style="font-size:13px;color:var(--ink-2)">Games to load
+    <select id="cap" aria-label="Maximum number of games to load"><option value="1000">latest 1,000</option><option value="5000" selected>latest 5,000</option><option value="all">all</option></select></label>
+  <button class="link adv" id="clearCache" type="button">Clear cache for this user</button>
+  <span class="spacer"></span>
+  <details class="help">
+    <summary>How to read this</summary>
+    <div class="pop" id="helpPop">
+      <h4>Score</h4><p>(wins + &frac12; draws) / games.</p>
+      <h4>Score vs expected</h4><p>For every game the expected score is 1 / (1 + 10^((opponent rating &minus; your rating) / 400)), using the ratings before the game. Score vs expected is the average of (result &minus; expected), in percentage points. It is the fairest way to compare openings or periods because it takes opponent strength into account. Games against the computer, unrated games and games where either rating is provisional are left out of this measure. The thin whisker is a 95 % interval (1.96 standard errors); if it crosses zero the difference may be noise.</p>
+      <h4>Performance rating</h4><p>Average opponent rating + 400 &middot; log10(p / (1 &minus; p)), p = score clamped to 1&ndash;99 %. Only shown from 10 games.</p>
+      <h4>Win chance and win-chance loss</h4><p>Lichess converts an engine evaluation into a win chance: 50 + 50 &middot; (2 / (1 + e^(&minus;0.00368208 &middot; centipawns)) &minus; 1). The win-chance loss of a move is how much of your own win chance that move gave away (never below 0). The average per move is the main quality measure. It only uses the Lichess server analysis, so charts built on it cover analysed games only.</p>
+      <h4>Mistakes</h4><p>Lichess's own labels: inaccuracy, mistake, blunder. Rates are per 100 of your own moves so phases of different length can be compared.</p>
+      <h4>Phases</h4><p>From Lichess's game division: opening until the middlegame starts, endgame from the point Lichess says the endgame starts. Games without an endgame have none.</p>
+      <h4>Clear advantage / clearly worse</h4><p>Win chance of 75 % or more (or 25 % or less) after two of your moves in a row. Conversion = share of those games you won; saved = share of clearly worse games you drew or won.</p>
+      <h4>Small samples</h4><p>Categories with fewer than 10 games (5 for analysed-only measures) are greyed and left out of the automatic takeaways.</p>
+      <h4>Data</h4><p>Games are read live from the public Lichess API and cached in this browser. Nothing except the username is sent to Lichess.</p>
+    </div>
+  </details>
+</header>
+<div class="filterbar" id="filterbar" role="region" aria-label="Filters"></div>
+<main id="main">
+  <div id="banner" role="status" aria-live="polite"></div>
+  <div id="content"></div>
+  <footer class="foot">Data: Lichess public API (games, rating history). Computer analysis comes from Lichess servers; this page runs no engine.</footer>
+</main>
+<div id="tip" role="tooltip"></div>
+
+<!-- core: pure, DOM-free (parsing, SAN replay, metrics, insights). Exposed as window.LD -->
+<script id="core">
+/* ==========================================================================
+   LD core: pure, DOM-free. Parsing, SAN replay, per-game derivation,
+   filtering, aggregation and insight generation. Exposed as window.LD.
+   ========================================================================== */
+(function (root) {
+'use strict';
+
+const SCHEMA = 5;               // bump to invalidate old IndexedDB caches
+const EMPTY = 2147483647;       // "no eval" sentinel in Int32Array
+const MATE = 100000;            // mate encoding: +-(MATE - n)
+const DAY = 86400000;
+const MIN_GAMES = 10;           // default minimum n for score-based categories
+const MIN_ANALYSED = 5;         // default minimum n for analysed-only metrics
+const SPEEDS = ['ultraBullet', 'bullet', 'blitz', 'rapid', 'classical', 'correspondence'];
+const SPEED_LABEL = { ultraBullet: 'UltraBullet', bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical', correspondence: 'Correspondence' };
+const PHASES = ['Opening', 'Middlegame', 'Endgame'];
+const DEFAULT_FILTERS = { speeds: ['rapid', 'classical'], rated: true, color: 'both', period: 'all', from: '', to: '', variants: ['standard'] };
+
+/* ---------- small helpers ---------- */
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const sum = (a) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; };
+const mean = (a) => a.length ? sum(a) / a.length : NaN;
+function sd(a) { if (a.length < 2) return NaN; const m = mean(a); let s = 0; for (const x of a) s += (x - m) * (x - m); return Math.sqrt(s / (a.length - 1)); }
+const fmtInt = (n) => Math.round(n).toLocaleString('en-US');
+const f1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : '–');
+const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '–');
+const signed1 = (x) => { if (!Number.isFinite(x)) return '–'; const r = Math.round(x * 10) / 10; return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r).toFixed(1); };
+const monthKey = (t) => { const d = new Date(t); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
+const monthStart = (key) => Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, 1);
+const dayStr = (t) => new Date(t).toISOString().slice(0, 10);
+function mondayOf(t) { const d = new Date(t); const wd = (d.getUTCDay() + 6) % 7; return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - wd); }
+
+/* Lichess win-chance formula, evals in centipawns (mate encoded as +-(MATE-n)) */
+function winChance(cp) {
+  if (cp >= MATE - 1000) return 100;
+  if (cp <= -(MATE - 1000)) return 0;
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+}
+
+/* ==========================================================================
+   SAN replay (R-10, R-11, R-12)
+   Board: 64 chars, index = rank*8 + file, rank 0 = white's first rank.
+   ========================================================================== */
+const KN = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+const DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+const ORTH = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const isWhitePiece = (c) => c !== '' && c === c.toUpperCase();
+
+function boardFromFen(fen) {
+  const b = new Array(64).fill('');
+  const rows = fen.split(' ')[0].split('/');
+  for (let r = 0; r < 8; r++) {
+    let f = 0;
+    for (const ch of rows[r]) {
+      if (ch >= '1' && ch <= '8') f += +ch; else { b[(7 - r) * 8 + f] = ch; f++; }
+    }
+  }
+  return b;
+}
+function placementOf(b) {
+  const rows = [];
+  for (let r = 7; r >= 0; r--) {
+    let s = '', e = 0;
+    for (let f = 0; f < 8; f++) {
+      const c = b[r * 8 + f];
+      if (c === '') e++; else { if (e) { s += e; e = 0; } s += c; }
+    }
+    if (e) s += e;
+    rows.push(s);
+  }
+  return rows.join('/');
+}
+function attacked(b, sq, byWhite) {
+  const f = sq & 7, r = sq >> 3;
+  const P = byWhite ? 'P' : 'p', N = byWhite ? 'N' : 'n', K = byWhite ? 'K' : 'k';
+  const B = byWhite ? 'B' : 'b', R = byWhite ? 'R' : 'r', Q = byWhite ? 'Q' : 'q';
+  const pr = byWhite ? r - 1 : r + 1;
+  if (pr >= 0 && pr < 8) {
+    if (f > 0 && b[pr * 8 + f - 1] === P) return true;
+    if (f < 7 && b[pr * 8 + f + 1] === P) return true;
+  }
+  for (const [df, dr] of KN) { const nf = f + df, nr = r + dr; if (nf >= 0 && nf < 8 && nr >= 0 && nr < 8 && b[nr * 8 + nf] === N) return true; }
+  for (let df = -1; df <= 1; df++) for (let dr = -1; dr <= 1; dr++) {
+    if (!df && !dr) continue;
+    const nf = f + df, nr = r + dr;
+    if (nf >= 0 && nf < 8 && nr >= 0 && nr < 8 && b[nr * 8 + nf] === K) return true;
+  }
+  for (const [df, dr] of DIAG) {
+    let nf = f + df, nr = r + dr;
+    while (nf >= 0 && nf < 8 && nr >= 0 && nr < 8) { const c = b[nr * 8 + nf]; if (c) { if (c === B || c === Q) return true; break; } nf += df; nr += dr; }
+  }
+  for (const [df, dr] of ORTH) {
+    let nf = f + df, nr = r + dr;
+    while (nf >= 0 && nf < 8 && nr >= 0 && nr < 8) { const c = b[nr * 8 + nf]; if (c) { if (c === R || c === Q) return true; break; } nf += df; nr += dr; }
+  }
+  return false;
+}
+function canReach(b, from, to, piece) {
+  const ff = from & 7, fr = from >> 3, tf = to & 7, tr = to >> 3, df = tf - ff, dr = tr - fr;
+  const t = piece.toUpperCase();
+  if (t === 'N') return (Math.abs(df) === 1 && Math.abs(dr) === 2) || (Math.abs(df) === 2 && Math.abs(dr) === 1);
+  if (t === 'K') return Math.abs(df) <= 1 && Math.abs(dr) <= 1;
+  const diag = Math.abs(df) === Math.abs(dr), orth = df === 0 || dr === 0;
+  if (t === 'B' && !diag) return false;
+  if (t === 'R' && !orth) return false;
+  if (t === 'Q' && !diag && !orth) return false;
+  const sf = Math.sign(df), sr = Math.sign(dr);
+  let f = ff + sf, r = fr + sr;
+  while (f !== tf || r !== tr) { if (b[r * 8 + f]) return false; f += sf; r += sr; }
+  return true;
+}
+function kingExposed(b, white) { // after a tentative move: is own king attacked?
+  const k = white ? 'K' : 'k';
+  const sq = b.indexOf(k);
+  return sq >= 0 && attacked(b, sq, !white);
+}
+const sqOf = (file, rank) => (rank - 1) * 8 + 'abcdefgh'.indexOf(file);
+
+/* Apply one SAN move to board b (mutates). Throws on unresolved moves. */
+function applySAN(b, white, san) {
+  san = san.replace(/[+#!?]+$/g, '');
+  if (san === 'O-O' || san === 'O-O-O' || san === '0-0' || san === '0-0-O') {
+    const k = white ? 'K' : 'k', rk = white ? 'R' : 'r';
+    const ks = b.indexOf(k), rank = ks >> 3, short = san.length <= 3;
+    const rookFrom = rank * 8 + (short ? 7 : 0);
+    if (b[rookFrom] !== rk) throw new Error('castle');
+    b[ks] = ''; b[rookFrom] = '';
+    b[rank * 8 + (short ? 6 : 2)] = k; b[rank * 8 + (short ? 5 : 3)] = rk;
+    return;
+  }
+  let m;
+  if ((m = /^([a-h])x([a-h])([1-8])(?:=?([QRBN]))?$/.exec(san))) { // pawn capture
+    const to = sqOf(m[2], +m[3]), dir = white ? 1 : -1, from = sqOf(m[1], +m[3] - dir);
+    const p = white ? 'P' : 'p';
+    if (b[from] !== p) throw new Error('pawn capture');
+    if (!b[to]) b[(to & 7) + (from >> 3) * 8] = ''; // en passant: victim sits beside the pawn's origin
+    b[from] = ''; b[to] = m[4] ? (white ? m[4] : m[4].toLowerCase()) : p;
+    return;
+  }
+  if ((m = /^([a-h])([1-8])(?:=?([QRBN]))?$/.exec(san))) { // pawn push
+    const to = sqOf(m[1], +m[2]), dir = white ? 1 : -1, p = white ? 'P' : 'p';
+    let from = to - dir * 8;
+    if (b[from] !== p) { from = to - dir * 16; if (b[from] !== p || b[to - dir * 8]) throw new Error('pawn push'); }
+    b[from] = ''; b[to] = m[3] ? (white ? m[3] : m[3].toLowerCase()) : p;
+    return;
+  }
+  if ((m = /^([NBRQK])([a-h])?([1-8])?x?([a-h])([1-8])$/.exec(san))) { // piece move
+    const piece = white ? m[1] : m[1].toLowerCase(), to = sqOf(m[4], +m[5]);
+    let cands = [];
+    for (let s = 0; s < 64; s++) {
+      if (b[s] !== piece) continue;
+      if (m[2] && 'abcdefgh'[s & 7] !== m[2]) continue;
+      if (m[3] && (s >> 3) + 1 !== +m[3]) continue;
+      if (canReach(b, s, to, piece)) cands.push(s);
+    }
+    if (cands.length > 1) { // pinned-piece handling: drop candidates that would expose the own king
+      cands = cands.filter((s) => { const c = b.slice(); c[to] = piece; c[s] = ''; return !kingExposed(c, white); });
+    }
+    if (cands.length !== 1) throw new Error('ambiguous/none ' + san);
+    b[cands[0]] = ''; b[to] = piece;
+    return;
+  }
+  throw new Error('unparsed ' + san);
+}
+/* Endgame type of a position: material without kings and pawns (R-12 amended).
+   Codes: 0 Pawn, 1 Rook, 2 Minor piece, 3 Rook + minor, 4 Queen, 5 Mixed. Sub-codes for minor-piece endings:
+   0 none, 1 same-colour bishops, 2 opposite-colour bishops, 3 knights, 4 bishop vs knight, 5 other. */
+const EG_TYPES = ['Pawn', 'Rook', 'Minor piece', 'Rook + minor', 'Queen', 'Multi-piece'];
+const EG_SUBS = ['', 'Same-colour bishops', 'Opposite-colour bishops', 'Knights', 'Bishop vs knight', 'Other minor'];
+function classifyBoard(b) {
+  let Q = 0, R = 0, Bn = 0, N = 0, wMin = 0, bMin = 0; const bc = [[], []];
+  for (let s = 0; s < 64; s++) {
+    const c = b[s]; if (!c || c === 'P' || c === 'p' || c === 'K' || c === 'k') continue;
+    const u = c.toUpperCase(), w = c === u;
+    if (u === 'Q') Q++; else if (u === 'R') R++; else { if (u === 'B') { Bn++; bc[w ? 0 : 1].push(((s & 7) + (s >> 3)) & 1); } else N++; if (w) wMin++; else bMin++; }
+  }
+  const minor = Bn + N;
+  if (!Q && !R && !minor) return [0, 0];
+  if (!Q && R && !minor) return [1, 0];
+  if (!Q && R && minor) return [3, 0];
+  if (Q && !R) return [4, 0];
+  if (Q || R) return [5, 0];
+  let sub = 5; // minor pieces only
+  if (!Bn) sub = 3;
+  else if (!N && bc[0].length === 1 && bc[1].length === 1) sub = bc[0][0] === bc[1][0] ? 1 : 2;
+  else if (Bn === 1 && N === 1 && wMin === 1 && bMin === 1) sub = 4;
+  return [2, sub];
+}
+/* Replay the whole game. endPly = division.end: from there on, the material class of every position is recorded
+   and run-length encoded as flat [type, sub, startPly, lengthInPositions, ...] (runs of unchanged class). */
+function replay(movesStr, initialFen, endPly) {
+  const out = { ok: false, placement: '', runs: [] };
+  try {
+    const b = boardFromFen(initialFen || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w');
+    let white = initialFen ? (initialFen.split(' ')[1] || 'w') === 'w' : true;
+    const mv = movesStr ? movesStr.split(' ') : [], track = endPly != null;
+    let cur = null; // [type, sub, start, len]
+    const see = (p) => {
+      if (!track || p < endPly) return;
+      const [t, s] = classifyBoard(b);
+      if (cur && cur[0] === t) cur[3]++; else { if (cur) out.runs.push(...cur); cur = [t, s, p, 1]; }
+    };
+    see(0);
+    for (let i = 0; i < mv.length; i++) { applySAN(b, white, mv[i]); white = !white; see(i + 1); }
+    if (cur) out.runs.push(...cur);
+    out.placement = placementOf(b); out.ok = true;
+  } catch (e) { out.err = String(e.message || e); out.runs = []; }
+  return out;
+}
+
+/* ==========================================================================
+   Parsing: raw Lichess game JSON -> compact game (3.4)
+   ========================================================================== */
+function parseGame(r, uid) {
+  if (!r || !r.players || !r.id) return null;
+  if (r.status === 'noStart' || r.status === 'aborted' || r.status === 'created' || r.status === 'started') return null;
+  const W = r.players.white, B = r.players.black;
+  const color = W && W.user && W.user.id === uid ? 'white' : B && B.user && B.user.id === uid ? 'black' : null;
+  if (!color) return null;
+  const me = r.players[color], opp = r.players[color === 'white' ? 'black' : 'white'];
+  const result = r.winner ? (r.winner === color ? 1 : 0) : 0.5;
+  const moves = r.moves || '';
+  const plies = moves ? moves.split(' ').length : 0;
+  const g = {
+    id: r.id, t: r.createdAt, speed: r.speed, perf: r.perf, variant: r.variant, rated: !!r.rated, color, result, status: r.status,
+    myRating: me.rating || 0, oppRating: opp.rating || 0, ratingDiff: typeof me.ratingDiff === 'number' ? me.ratingDiff : 0,
+    myProv: !!me.provisional, oppProv: !!opp.provisional,
+    oppName: opp.user ? opp.user.name : (opp.aiLevel ? 'Stockfish level ' + opp.aiLevel : 'Anonymous'), oppIsAI: opp.aiLevel != null,
+    opening: null, clock: r.clock ? { initial: r.clock.initial, increment: r.clock.increment } : null,
+    plies, division: r.division ? { middle: r.division.middle == null ? null : r.division.middle, end: r.division.end == null ? null : r.division.end } : { middle: null, end: null },
+    lastFen: r.lastFen || '', analysed: false, acpl: null, accuracy: null, counts: null,
+    evals: null, judgments: null, clocks: null, moves, egRuns: [], replayOk: false,
+  };
+  if (r.initialFen) g.initialFen = r.initialFen;
+  if (r.opening) g.opening = { eco: r.opening.eco, name: r.opening.name, family: String(r.opening.name).split(':')[0].trim(), ply: r.opening.ply };
+  if (Array.isArray(r.analysis) && r.analysis.length) {
+    const n = r.analysis.length, ev = new Int32Array(n), jd = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const e = r.analysis[i] || {};
+      if (e.mate != null) ev[i] = e.mate === 0 ? (i % 2 === 0 ? MATE : -MATE) : (e.mate > 0 ? MATE - e.mate : -(MATE + e.mate));
+      else if (e.eval != null) ev[i] = Math.round(e.eval);
+      else ev[i] = EMPTY;
+      if (e.judgment) jd[i] = e.judgment.name === 'Inaccuracy' ? 1 : e.judgment.name === 'Mistake' ? 2 : e.judgment.name === 'Blunder' ? 3 : 0;
+    }
+    g.analysed = true; g.evals = ev; g.judgments = jd;
+    const a = me.analysis;
+    if (a) { g.acpl = a.acpl != null ? a.acpl : null; g.accuracy = a.accuracy != null ? a.accuracy : null; g.counts = { inaccuracy: a.inaccuracy || 0, mistake: a.mistake || 0, blunder: a.blunder || 0 }; }
+    else {
+      const c = { inaccuracy: 0, mistake: 0, blunder: 0 }, par = color === 'white' ? 0 : 1;
+      for (let i = par; i < n; i += 2) { if (jd[i] === 1) c.inaccuracy++; else if (jd[i] === 2) c.mistake++; else if (jd[i] === 3) c.blunder++; }
+      g.counts = c;
+    }
+  }
+  if (Array.isArray(r.clocks) && r.clocks.length) g.clocks = Int32Array.from(r.clocks);
+  // SAN replay: self-check against lastFen, endgame type at division.end
+  if (moves) {
+    const rp = replay(moves, r.initialFen, g.division.end == null ? null : g.division.end);
+    g.replayOk = rp.ok && rp.placement === String(r.lastFen).split(' ')[0];
+    if (g.replayOk && g.division.end != null) g.egRuns = rp.runs; // endgame material runs (flat), see replay()
+  }
+  return g;
+}
+
+/* schema 4 -> 5 migration: recompute the endgame runs from the stored moves (no new download needed) */
+function upgradeGame(g) {
+  if (g.moves) { const rp = replay(g.moves, g.initialFen, g.division.end == null ? null : g.division.end); g.replayOk = rp.ok && rp.placement === String(g.lastFen).split(' ')[0]; g.egRuns = g.replayOk && g.division.end != null ? rp.runs : []; }
+  else g.egRuns = [];
+  delete g.egType; return g;
+}
+
+/* ==========================================================================
+   Per-game derived values (computed once after load / cache read), 3.5
+   ========================================================================== */
+const newPh = () => ({ n: 0, loss: 0, i: 0, m: 0, b: 0, un: 0, ul: 0 }); // un/ul: moves and loss in undecided positions (20-80 % before the move)
+function phaseOf(j, div) { // j = 0-based ply index
+  if (div.end === 0) return 2; // from-position endgame drills: endgame from ply 0
+  if (div.middle == null || j < div.middle) return 0;
+  if (div.end != null && j >= div.end) return 2;
+  return 1;
+}
+function derive(g) {
+  const d = { ph: [newPh(), newPh(), newPh()], sit: [0, 1, 2].map(() => ({ n: 0, m: 0, b: 0 })), rem: [0, 1, 2, 3].map(() => ({ n: 0, m: 0, b: 0 })),
+    mv: [0, 1, 2, 3, 4, 5, 6].map(() => ({ n: 0, m: 0, b: 0 })), miss: { opp: 0, back: 0 }, worst: [null, null, null], bl: [], give: [], spent: [], spentJ: [],
+    wcAt: { m10: NaN, mid: NaN, end: NaN, fin: NaN, open: NaN }, adv: false, bad: false, advMax: NaN, decisive: null, thrown: null, ownMoves: 0, ownLoss: 0 };
+  Object.defineProperty(g, 'd', { value: d, writable: true, configurable: true, enumerable: false }); // not stored in IndexedDB
+  if (!g.analysed) return g;
+  const ev = g.evals, n = ev.length, white = g.color === 'white';
+  const U = new Float32Array(n); // user-POV win chance after ply index i
+  for (let i = 0; i < n; i++) { U[i] = ev[i] === EMPTY ? NaN : (white ? winChance(ev[i]) : 100 - winChance(ev[i])); }
+  d.U = U;
+  d.ml = new Float32Array(n).fill(NaN); d.mbf = new Float32Array(n).fill(NaN); // own-move loss / win chance before the move, by ply index
+  const par = white ? 0 : 1, inc = g.clock ? g.clock.increment : 0, init = g.clock ? g.clock.initial : 0;
+  const total = (init + 40 * inc) * 100, haveClk = g.clocks && total > 0;
+  let runAdv = 0, runBad = 0;
+  for (let j = par; j < n; j += 2) {
+    const after = U[j], before = j === 0 ? 50 : U[j - 1];
+    if (Number.isNaN(after) || Number.isNaN(before)) { runAdv = runBad = 0; continue; }
+    const loss = Math.max(0, before - after), jd = g.judgments[j], ph = d.ph[phaseOf(j, g.division)];
+    d.ml[j] = loss; d.mbf[j] = before;
+    ph.n++; ph.loss += loss; if (before >= 20 && before <= 80) { ph.un++; ph.ul += loss; } if (jd === 1) ph.i++; else if (jd === 2) ph.m++; else if (jd === 3) ph.b++;
+    d.ownMoves++; d.ownLoss += loss;
+    const pi = phaseOf(j, g.division);
+    if (!d.worst[pi] || loss > d.worst[pi].loss) d.worst[pi] = { loss, ply: j + 1 };
+    const si = before >= 70 ? 0 : before <= 30 ? 2 : 1, st = d.sit[si];
+    st.n++; if (jd >= 2) st.m++; if (jd === 3) st.b++;
+    const mn = Math.min(6, Math.floor(j / 20)), mb = d.mv[mn];
+    mb.n++; if (jd >= 2) mb.m++; if (jd === 3) mb.b++;
+    let remBand = -1;
+    if (haveClk && j < g.clocks.length) {
+      const prev = j >= 2 ? g.clocks[j - 2] : init * 100, spent = prev - g.clocks[j] + inc * 100, share = prev / total;
+      remBand = share > 0.5 ? 0 : share >= 0.25 ? 1 : share >= 0.10 ? 2 : 3;
+      const rb = d.rem[remBand]; rb.n++; if (jd >= 2) rb.m++; if (jd === 3) rb.b++;
+      if (j >= 10) { d.spent.push(Math.max(0, spent)); d.spentJ.push(jd); }
+    }
+    if (jd === 3) d.bl.push({ ply: j + 1, loss, rem: remBand, sit: si });
+    if (j >= 1 && g.judgments[j - 1] >= 2) { d.miss.opp++; if (jd >= 2) { d.miss.back++; d.give.push({ ply: j + 1, loss }); } }
+    if (after >= 75) { runAdv++; if (runAdv >= 2) d.adv = true; } else runAdv = 0;
+    if (after <= 25) { runBad++; if (runBad >= 2) d.bad = true; } else runBad = 0;
+  }
+  let mx = NaN; for (let j = par; j < n; j += 2) if (!Number.isNaN(U[j]) && !(U[j] <= mx)) mx = U[j];
+  d.advMax = mx;
+  // win chance at fixed points of the game
+  const at = (idx) => (idx >= 0 && idx < n ? U[idx] : NaN);
+  d.wcAt.m10 = at(19);
+  if (g.division.middle) d.wcAt.mid = at(g.division.middle - 1);
+  if (g.division.end) d.wcAt.end = at(g.division.end - 1);
+  if (g.opening && g.opening.ply) d.wcAt.open = at(g.opening.ply - 1);
+  for (let i = n - 1; i >= 0; i--) if (!Number.isNaN(U[i])) { d.wcAt.fin = U[i]; break; }
+  // decisive move for lost games: first ply of the final stretch with win chance < 30 %
+  if (g.result === 0) {
+    let q = n; while (q > 0 && !(U[q - 1] >= 30)) q--; // U[q-1] >= 30 stops; NaN counts as in-stretch
+    if (q < n) { d.decisive = { idx: q, ply: q + 1, ph: phaseOf(q, g.division), own: q % 2 === par }; }
+  }
+  // thrown wins: had a clear advantage, did not win. Decisive ply = first ply after the last >= 75 % position
+  if (d.adv && g.result < 1) {
+    let last = -1; for (let i = n - 1; i >= 0; i--) if (U[i] >= 75) { last = i; break; }
+    if (last >= 0 && last + 1 < n) d.thrown = { idx: last + 1, ply: last + 2, ph: phaseOf(last + 1, g.division), own: (last + 1) % 2 === par };
+  }
+  return g;
+}
+
+/* ==========================================================================
+   Filtering (R-13)
+   ========================================================================== */
+function variantKey(v) { return v === 'standard' ? 'standard' : v === 'chess960' ? 'chess960' : v === 'fromPosition' ? 'fromPosition' : 'other'; }
+function periodRange(f, now, all) {
+  let from = -Infinity, to = Infinity;
+  if (f.period === '12m') from = now - 365 * DAY;
+  else if (f.period === '6m') from = now - 183 * DAY;
+  else if (f.period === '3m') from = now - 91 * DAY;
+  else if (f.period === '30d') from = now - 30 * DAY;
+  else if (f.period === 'custom') {
+    if (f.from) from = Date.parse(f.from + 'T00:00:00Z');
+    if (f.to) to = Date.parse(f.to + 'T00:00:00Z') + DAY - 1;
+  }
+  return { from: Number.isFinite(from) ? from : -Infinity, to };
+}
+function filterBase(all, f) { // everything except the period
+  const sp = new Set(f.speeds), va = new Set(f.variants);
+  const out = [];
+  for (const g of all) {
+    if (!sp.has(g.speed === 'ultraBullet' ? 'bullet' : g.speed)) continue; // ultrabullet is grouped with bullet
+    if (f.rated && !g.rated) continue;
+    if (f.color !== 'both' && g.color !== f.color) continue;
+    if (!va.has(variantKey(g.variant))) continue;
+    out.push(g);
+  }
+  return out;
+}
+function inRange(list, r) { return list.filter((g) => g.t >= r.from && g.t <= r.to); }
+
+/* ==========================================================================
+   Statistics
+   ========================================================================== */
+const eligible = (g) => g.rated && !g.oppIsAI && !g.myProv && !g.oppProv && g.myRating > 0 && g.oppRating > 0;
+const expectedScore = (g) => 1 / (1 + Math.pow(10, (g.oppRating - g.myRating) / 400));
+function perfRating(list) {
+  const L = list.filter((g) => !g.oppIsAI && g.oppRating > 0);
+  if (L.length < 10) return NaN;
+  const p = clamp(mean(L.map((g) => g.result)), 0.01, 0.99);
+  return mean(L.map((g) => g.oppRating)) + 400 * Math.log10(p / (1 - p));
+}
+/* W/D/L, score, expected score, score vs expected (pp) with a 95 % half-width from the standard error */
+function groupStats(list) {
+  const s = { n: list.length, w: 0, d: 0, l: 0, score: NaN, nElig: 0, exp: NaN, sve: NaN, se: NaN, avgOpp: NaN, perf: NaN };
+  if (!list.length) return s;
+  let opp = 0, no = 0; const res = [], ex = [];
+  for (const g of list) {
+    if (g.result === 1) s.w++; else if (g.result === 0) s.l++; else s.d++;
+    if (g.oppRating > 0 && !g.oppIsAI) { opp += g.oppRating; no++; }
+    if (eligible(g)) { const e = expectedScore(g); ex.push(e); res.push(g.result - e); }
+  }
+  s.score = (s.w + s.d / 2) / s.n * 100;
+  s.avgOpp = no ? opp / no : NaN;
+  s.nElig = res.length;
+  if (res.length) { s.exp = mean(ex) * 100; s.sve = mean(res) * 100; s.se = res.length > 1 ? 1.96 * sd(res) / Math.sqrt(res.length) * 100 : NaN; }
+  s.perf = perfRating(list);
+  return s;
+}
+const analysedOf = (list) => list.filter((g) => g.analysed);
+
+function phaseStats(list) { // per phase: games with moves, moves, loss per move, rates per 100 moves
+  const out = [];
+  for (let p = 0; p < 3; p++) {
+    let n = 0, mv = 0, loss = 0, i = 0, m = 0, b = 0, un = 0, ul = 0;
+    for (const g of list) { const x = g.d.ph[p]; if (x.n) { n++; mv += x.n; loss += x.loss; i += x.i; m += x.m; b += x.b; un += x.un; ul += x.ul; } }
+    // loss = main measure: win-chance loss per move in undecided positions only (20-80 % before the move); lossAll = all moves
+    out.push({ phase: PHASES[p], games: n, moves: mv, unMoves: un, loss: un ? ul / un : NaN, lossAll: mv ? loss / mv : NaN, decShare: mv ? (mv - un) / mv * 100 : NaN, inacc100: mv ? i / mv * 100 : NaN, mist100: mv ? m / mv * 100 : NaN, blun100: mv ? b / mv * 100 : NaN, mb100: mv ? (m + b) / mv * 100 : NaN });
+  }
+  return out;
+}
+const rateOf = (cells, moves) => cells.map((c) => ({ n: c.n, m: c.m, b: c.b, mb100: c.n ? c.m / c.n * 100 : NaN, b100: c.n ? c.b / c.n * 100 : NaN }));
+function sumCells(an, key, len) {
+  const out = Array.from({ length: len }, () => ({ n: 0, m: 0, b: 0 }));
+  for (const g of an) for (let i = 0; i < len; i++) { const c = g.d[key][i]; out[i].n += c.n; out[i].m += c.m; out[i].b += c.b; }
+  return rateOf(out);
+}
+
+/* months */
+function monthRange(list) {
+  if (!list.length) return [];
+  let a = Infinity, b = -Infinity; for (const g of list) { if (g.t < a) a = g.t; if (g.t > b) b = g.t; }
+  const keys = []; let y = new Date(a).getUTCFullYear(), m = new Date(a).getUTCMonth();
+  const ey = new Date(b).getUTCFullYear(), em = new Date(b).getUTCMonth();
+  while (y < ey || (y === ey && m <= em)) { keys.push(y + '-' + String(m + 1).padStart(2, '0')); m++; if (m > 11) { m = 0; y++; } }
+  return keys;
+}
+function binByMonth(list, keys) { const mp = new Map(keys.map((k) => [k, []])); for (const g of list) mp.get(monthKey(g.t)).push(g); return mp; }
+
+/* rating series ------------------------------------------------------------ */
+function gameRatingSeries(all, speed) { // from game records: rating after the game
+  const out = [];
+  for (const g of all) { if (g.speed === speed && g.variant === 'standard' && g.rated && !g.oppIsAI && g.myRating > 0) out.push([g.t, g.myRating + g.ratingDiff]); }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+function historySeries(history, speed) {
+  if (!Array.isArray(history)) return null;
+  const nm = SPEED_LABEL[speed].toLowerCase();
+  const h = history.find((x) => String(x.name).toLowerCase() === nm);
+  if (!h || !h.points || !h.points.length) return null;
+  return h.points.map((p) => [Date.UTC(p[0], p[1], p[2]) + 12 * 3600000, p[3]]);
+}
+function ratingAt(series, t) { // last value at or before t, else first value
+  if (!series || !series.length) return NaN;
+  let v = series[0][1];
+  for (const p of series) { if (p[0] <= t) v = p[1]; else break; }
+  return v;
+}
+function clipSeries(series, from, to) { return series.filter((p) => p[0] >= from && p[0] <= to); }
+
+/* ---- quality trend (R-17) ---- */
+function qualityTrend(an, win) {
+  const L = an.filter((g) => g.d.ownMoves >= 10).sort((a, b) => a.t - b.t);
+  const rolling = [];
+  for (let i = 0; i < L.length; i++) {
+    if (i + 1 < Math.min(win, 10)) continue; // need at least 10 games before showing the line
+    const w = L.slice(Math.max(0, i + 1 - win), i + 1);
+    const mv = sum(w.map((g) => g.d.ownMoves));
+    rolling.push({ t: L[i].t, loss: sum(w.map((g) => g.d.ownLoss)) / mv, blun100: sum(w.map((g) => g.counts.blunder)) / mv * 100, mb100: sum(w.map((g) => g.counts.mistake + g.counts.blunder)) / mv * 100, n: w.length });
+  }
+  const keys = monthRange(L), bins = binByMonth(L, keys), months = [];
+  for (const k of keys) {
+    const w = bins.get(k); if (w.length < 3) continue;
+    const mv = sum(w.map((g) => g.d.ownMoves));
+    months.push({ t: monthStart(k) + 15 * DAY, loss: sum(w.map((g) => g.d.ownLoss)) / mv, blun100: sum(w.map((g) => g.counts.blunder)) / mv * 100, n: w.length });
+  }
+  const first = L.length >= 2 * win ? L.slice(L.length - 2 * win, L.length - win) : [], last = L.slice(-win);
+  const lm = (w) => sum(w.map((g) => g.d.ownLoss)) / Math.max(1, sum(w.map((g) => g.d.ownMoves)));
+  const bm = (w) => sum(w.map((g) => g.counts.blunder)) / Math.max(1, sum(w.map((g) => g.d.ownMoves))) * 100;
+  return { rolling, months, n: L.length, win, lastLoss: L.length >= win ? lm(last) : NaN, prevLoss: first.length ? lm(first) : NaN, lastBlun: L.length >= win ? bm(last) : NaN, prevBlun: first.length ? bm(first) : NaN };
+}
+
+/* ---- score vs expected over time (R-18) ---- */
+function monthlyScore(list) {
+  const keys = monthRange(list), bins = binByMonth(list, keys);
+  return keys.map((k) => { const s = groupStats(bins.get(k)); return { key: k, t: monthStart(k), n: s.n, nElig: s.nElig, score: s.score, sve: s.sve, se: s.se }; });
+}
+
+/* ---- rolling 3-month windows for phase trend / endgame / conversion ---- */
+function rollingMonths(list, k, fn) {
+  const keys = monthRange(list), bins = binByMonth(list, keys), out = [];
+  for (let i = 0; i < keys.length; i++) {
+    const w = []; for (let j = Math.max(0, i - k + 1); j <= i; j++) w.push(...bins.get(keys[j]));
+    out.push(Object.assign({ key: keys[i], t: monthStart(keys[i]) + 15 * DAY, nGames: w.length }, fn(w)));
+  }
+  return out;
+}
+
+/* ---- path of a typical game (R-22) ---- */
+function pathStats(an) {
+  const pts = ['m10', 'mid', 'end', 'fin'], labels = ['Move 10', 'Start of middlegame', 'Start of endgame', 'End of game'];
+  const groups = { won: an.filter((g) => g.result === 1), drawn: an.filter((g) => g.result === 0.5), lost: an.filter((g) => g.result === 0) };
+  const out = { points: pts.map((p, i) => ({ key: p, label: labels[i], won: NaN, lost: NaN, nWon: 0, nLost: 0 })), table: {} };
+  out.points.forEach((pt) => {
+    const w = groups.won.map((g) => g.d.wcAt[pt.key]).filter(Number.isFinite), l = groups.lost.map((g) => g.d.wcAt[pt.key]).filter(Number.isFinite);
+    pt.won = mean(w); pt.lost = mean(l); pt.nWon = w.length; pt.nLost = l.length;
+  });
+  for (const key of ['mid', 'end']) {
+    const rows = [{ k: 'better', label: 'better (win chance 60 % or more)', n: 0, s: 0 }, { k: 'equal', label: 'about equal (40 – 60 %)', n: 0, s: 0 }, { k: 'worse', label: 'worse (below 40 %)', n: 0, s: 0 }];
+    for (const g of an) {
+      const v = g.d.wcAt[key]; if (!Number.isFinite(v)) continue;
+      const r = rows[v >= 60 ? 0 : v > 40 ? 1 : 2]; r.n++; r.s += g.result;
+    }
+    rows.forEach((r) => { r.score = r.n ? r.s / r.n * 100 : NaN; });
+    out.table[key] = rows;
+  }
+  return out;
+}
+
+/* ---- where losses are decided (R-23) ---- */
+function decisiveStats(an) {
+  const lost = an.filter((g) => g.result === 0), thrown = an.filter((g) => g.d.adv && g.result < 1);
+  const cnt = (list, f) => { const c = [0, 0, 0], other = { n: 0 }; for (const g of list) { const x = f(g); if (x) c[x.ph]++; else other.n++; } return { byPhase: c, none: other.n, n: list.length }; };
+  return { lost: cnt(lost, (g) => g.d.decisive), thrown: cnt(thrown, (g) => g.d.thrown), lostGames: lost.length, thrownGames: thrown.length };
+}
+
+/* ---- conversion and resilience (R-29) ---- */
+function convStats(an) {
+  const adv = an.filter((g) => g.d.adv), bad = an.filter((g) => g.d.bad);
+  const won = adv.filter((g) => g.result === 1).length, saved = bad.filter((g) => g.result >= 0.5).length;
+  return { advN: adv.length, advWon: won, conv: adv.length ? won / adv.length * 100 : NaN, thrown: adv.length - won, badN: bad.length, saved, resil: bad.length ? saved / bad.length * 100 : NaN };
+}
+function convTrend(an) {
+  return rollingMonths(an, 3, (w) => { const c = convStats(w); return { conv: c.advN >= 5 ? c.conv : NaN, advN: c.advN, resil: c.badN >= 5 ? c.resil : NaN, badN: c.badN }; });
+}
+
+/* ---- openings (R-24 .. R-28) ---- */
+/* line = family + main variation: the Lichess name up to the first "," after the ":" (no ":" = the name itself) */
+function lineOf(name) {
+  const i = name.indexOf(':'); if (i < 0) return name;
+  const j = name.indexOf(',', i); return j < 0 ? name : name.slice(0, j).trim();
+}
+function groupKey(g, mode) {
+  if (!g.opening) return 'Unknown opening';
+  return mode === 'eco' ? g.opening.eco : mode === 'variation' ? g.opening.name : mode === 'line' ? lineOf(g.opening.name) : g.opening.family;
+}
+function openingTable(list, color, mode) {
+  const L = list.filter((g) => g.color === color), m = new Map();
+  for (const g of L) { const k = groupKey(g, mode); if (!m.has(k)) m.set(k, []); m.get(k).push(g); }
+  const rows = [];
+  for (const [key, gs] of m) rows.push(openingRow(key, gs, color));
+  return rows;
+}
+/* Opening tree: family -> variation (line) -> sub-variation (full name). Children with one game each are pooled into one
+   "other" row (mode null, not selectable). A single placeholder child that covers all games and has no children is dropped. */
+function openingChildren(parent, gs, color, mode, labelOf) {
+  const m = new Map(); for (const g of gs) { const k = groupKey(g, mode); if (!m.has(k)) m.set(k, []); m.get(k).push(g); }
+  const rows = [], single = [];
+  for (const [k, list] of m) {
+    if (list.length === 1 && m.size > 2) { single.push(list[0]); continue; }
+    rows.push(Object.assign(openingRow(k, list, color), { mode, label: k === parent ? null : labelOf(k), placeholder: k === parent, children: [] }));
+  }
+  if (single.length === 1) { const g = single[0], k = groupKey(g, mode); rows.push(Object.assign(openingRow(k, single, color), { mode, label: k === parent ? null : labelOf(k), placeholder: k === parent, children: [] })); }
+  else if (single.length) rows.push(Object.assign(openingRow('', single, color), { mode: null, other: true, children: [] }));
+  return rows;
+}
+function openingTree(list, color) {
+  const fams = openingTable(list, color, 'family');
+  for (const f of fams) {
+    f.mode = 'family'; f.children = [];
+    if (f.key === 'Unknown opening') continue;
+    const lines = openingChildren(f.key, f.games, color, 'line', (k) => k.slice(k.indexOf(':') + 1).trim());
+    for (const l of lines) {
+      if (l.other) continue;
+      const names = new Set(l.games.map((g) => g.opening.name));
+      if (names.size > 1 || !names.has(l.key)) l.children = openingChildren(l.key, l.games, color, 'variation', (k) => k.slice(l.key.length).replace(/^\s*,\s*/, ''));
+      if (l.children.length === 1 && l.children[0].placeholder) l.children = [];
+    }
+    f.children = lines.length === 1 && lines[0].placeholder && !lines[0].children.length ? [] : lines;
+  }
+  return fams;
+}
+function openingRow(key, gs, color) {
+    const s = groupStats(gs), an = analysedOf(gs);
+    const sorted = gs.slice().sort((a, b) => a.t - b.t);
+    const wcOpen = an.map((g) => g.d.wcAt.open).filter(Number.isFinite);
+    let mv = 0, loss = 0; for (const g of an) { mv += g.d.ph[0].n; loss += g.d.ph[0].loss; }
+    let trend = null;
+    if (sorted.length >= 20) { // last 20 games vs the rest, by mean residual (fallback: score)
+      const last = sorted.slice(-20), rest = sorted.slice(0, -20), a = groupStats(last), b = groupStats(rest);
+      if (rest.length >= 10) { const dv = Number.isFinite(a.sve) && Number.isFinite(b.sve) ? a.sve - b.sve : a.score - b.score; trend = { delta: dv, arrow: dv >= 5 ? 'up' : dv <= -5 ? 'down' : 'flat' }; }
+    }
+    return Object.assign({ key, color, games: gs, nAn: an.length, wcOpen: mean(wcOpen), nWcOpen: wcOpen.length, openLoss: mv ? loss / mv : NaN, openMoves: mv, trend, eco: gs[0].opening ? gs[0].opening.eco : '' }, s);
+}
+function strengthBands(list) {
+  const bands = [{ k: 'lower', label: 'Lower-rated opponents (50+ below you)', test: (d) => d < -50 }, { k: 'similar', label: 'Similar (within 50)', test: (d) => d >= -50 && d <= 50 }, { k: 'higher', label: 'Higher-rated opponents (50+ above you)', test: (d) => d > 50 }];
+  return bands.map((b) => {
+    const L = list.filter((g) => eligible(g) && b.test(g.oppRating - g.myRating));
+    const s = groupStats(L); return { k: b.k, label: b.label, n: L.length, score: s.score, exp: s.exp, sve: s.sve, se: s.se };
+  });
+}
+
+/* ---- endgames (R-35 and R-36, amended): types a game reaches and holds for >= 6 positions after division.end ---- */
+const EG_MIN_RUN = 6;
+function egRuns(g, minRun) { const r = g.egRuns, out = []; for (let i = 0; i + 3 < r.length; i += 4) if (r[i + 3] >= minRun) out.push({ type: r[i], sub: r[i + 1], start: r[i + 2], len: r[i + 3] }); return out; }
+function endgameTypes(list, minRun) {
+  minRun = minRun || EG_MIN_RUN;
+  const keys = []; // main types, with the minor-piece sub-types right after "Minor piece"
+  EG_TYPES.forEach((t, i) => { keys.push({ key: t, type: i, sub: 0, label: t }); if (i === 2) for (let s = 1; s <= 5; s++) keys.push({ key: EG_SUBS[s], type: 2, sub: s, label: EG_SUBS[s], isSub: true }); });
+  const acc = keys.map(() => ({ games: [], entry: [], better: 0, bw: 0, worse: 0, ws: 0, un: 0, ul: 0, nAn: 0, practice: 0 }));
+  for (const g of list) {
+    if (!g.egRuns || !g.egRuns.length) continue;
+    const runs = egRuns(g, minRun); if (!runs.length) continue;
+    keys.forEach((k, ki) => {
+      const rs = runs.filter((r) => r.type === k.type && (!k.sub || r.sub === k.sub)); if (!rs.length) return;
+      const a = acc[ki]; a.games.push(g); if (g.division.end === 0) a.practice++;
+      if (!g.analysed) return;
+      a.nAn++;
+      const first = rs[0], w = first.start >= 1 ? g.d.U[first.start - 1] : 50;
+      if (Number.isFinite(w)) { a.entry.push(w); if (w >= 60) { a.better++; if (g.result === 1) a.bw++; } else if (w <= 40) { a.worse++; if (g.result >= 0.5) a.ws++; } }
+      for (const r of rs) for (let j = r.start; j < r.start + r.len && j < g.d.ml.length; j++) { const l = g.d.ml[j], b = g.d.mbf[j]; if (Number.isFinite(l) && b >= 20 && b <= 80) { a.un++; a.ul += l; } }
+    });
+  }
+  return keys.map((k, i) => {
+    const a = acc[i], s = groupStats(a.games);
+    return Object.assign({ type: k.label, key: k.key, isSub: !!k.isSub, n: a.games.length, nPractice: a.practice, nAn: a.nAn, nEntry: a.entry.length, entry: a.entry.length ? mean(a.entry) : NaN,
+      nBetter: a.better, conv: a.better ? a.bw / a.better * 100 : NaN, nWorse: a.worse, save: a.worse ? a.ws / a.worse * 100 : NaN, unMoves: a.un, loss: a.un ? a.ul / a.un : NaN, games: a.games }, s, { n: a.games.length });
+  });
+}
+function endgameTrend(list) {
+  return rollingMonths(list, 3, (w) => {
+    const reach = w.filter((g) => g.division.end != null && g.division.end > 0).length;
+    let un = 0, ul = 0, ng = 0; for (const g of w) if (g.analysed && g.d.ph[2].n) { un += g.d.ph[2].un; ul += g.d.ph[2].ul; ng++; }
+    return { share: w.length >= 8 ? reach / w.length * 100 : NaN, loss: ng >= 5 && un >= 30 ? ul / un : NaN, nEnd: ng, nGames: w.length };
+  });
+}
+/* games split at the date the endgame focus began (R-36 amended): moves-weighted, undecided positions only */
+function focusSplit(an, focusT) {
+  if (!focusT) return null;
+  const part = (L) => { let un = 0, ul = 0, ng = 0, all = 0; for (const g of L) if (g.d.ph[2].n) { un += g.d.ph[2].un; ul += g.d.ph[2].ul; all += g.d.ph[2].n; ng++; } return { games: ng, moves: un, allMoves: all, loss: un ? ul / un : NaN }; };
+  const before = part(an.filter((g) => g.t < focusT)), after = part(an.filter((g) => g.t >= focusT));
+  return { t: focusT, before, after, enough: after.games >= 30 };
+}
+
+/* ---- clock and time (R-31) ---- */
+function clockStats(an) {
+  const rem = sumCells(an, 'rem', 4), labels = ['More than 50 % left', '25 – 50 % left', '10 – 25 % left', 'Under 10 % left'];
+  const all = []; for (const g of an) for (let i = 0; i < g.d.spent.length; i++) all.push(g.d.spent[i]);
+  const bands = [];
+  if (all.length >= 40) {
+    const s = Float64Array.from(all).sort(), q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
+    const cuts = [q(0.25), q(0.5), q(0.75)], cells = [0, 1, 2, 3].map(() => ({ n: 0, m: 0, b: 0 }));
+    for (const g of an) for (let i = 0; i < g.d.spent.length; i++) { const v = g.d.spent[i], k = v < cuts[0] ? 0 : v < cuts[1] ? 1 : v < cuts[2] ? 2 : 3, c = cells[k]; c.n++; if (g.d.spentJ[i] >= 2) c.m++; if (g.d.spentJ[i] === 3) c.b++; }
+    const r = rateOf(cells), lab = ['Fastest quarter of your moves', 'Quick', 'Slow', 'Slowest quarter'];
+    r.forEach((x, i) => { x.label = lab[i]; x.lo = i ? cuts[i - 1] / 100 : 0; x.hi = i < 3 ? cuts[i] / 100 : Infinity; });
+    bands.push(...r);
+  }
+  rem.forEach((x, i) => { x.label = labels[i]; });
+  return { rem, time: bands, nGames: an.filter((g) => g.clocks).length };
+}
+
+/* ---- how games end (R-34) ---- */
+function endingKind(g) {
+  if (g.status === 'mate') return 'Checkmate';
+  if (g.status === 'resign') return 'Resignation';
+  if (g.status === 'outoftime') return 'Time (flag)';
+  if (g.status === 'timeout') return 'Left the game'; // Lichess 'timeout': a player left and the game was claimed
+  if (g.result === 0.5) return 'Draw';
+  return 'Other';
+}
+function endings(list) {
+  const kinds = ['Checkmate', 'Resignation', 'Time (flag)', 'Left the game', 'Draw', 'Other'];
+  const rows = kinds.map((k) => ({ kind: k, w: 0, l: 0, d: 0, n: 0, lossWin: 0 }));
+  let flagLostWinning = [];
+  for (const g of list) {
+    const r = rows[kinds.indexOf(endingKind(g))]; r.n++; if (g.result === 1) r.w++; else if (g.result === 0) r.l++; else r.d++;
+    if (g.result === 0 && g.status === 'outoftime' && g.analysed && g.d.wcAt.fin >= 70) { flagLostWinning.push(g); r.lossWin++; }
+  }
+  return { rows: rows.filter((r) => r.n), flagLostWinning, nAnalysedLost: list.filter((g) => g.result === 0 && g.status === 'outoftime' && g.analysed).length };
+}
+
+/* ==========================================================================
+   Insights (S1, S7) - computed, never hard-coded. Each candidate has a
+   salience on a common 0-100 scale (documented in the dev notes).
+   ========================================================================== */
+function insights(S, ctx) {
+  const c = [];
+  const push = (o) => c.push(o);
+  const side = (col) => (col === 'white' ? 'White' : 'Black');
+  // 1 rating change over the last ~6 months (per time control)
+  for (const sp of S.rating.speeds) {
+    if (sp.delta6 == null || sp.n6 < 10 || Math.abs(sp.delta6) < 30) continue;
+    push({ id: 'rating-' + sp.speed, kind: sp.delta6 > 0 ? 'good' : 'bad', section: 's2', salience: clamp(Math.abs(sp.delta6) / 1.5, 0, 100),
+      text: 'Your ' + SPEED_LABEL[sp.speed].toLowerCase() + ' rating is ' + (sp.delta6 > 0 ? 'up ' : 'down ') + fmtInt(Math.abs(sp.delta6)) + ' points in 6 months (' + fmtInt(sp.n6) + ' games).', weakness: false });
+  }
+  // 2 weakest phase, measured in undecided positions only (amended R-20)
+  const ph = S.phases.filter((p) => p.games >= MIN_ANALYSED && p.unMoves >= 50);
+  if (ph.length >= 2) {
+    const s = ph.slice().sort((a, b) => b.loss - a.loss), w = s[0], o = s[1];
+    if (w.loss >= 1.15 * o.loss) push({ id: 'phase', kind: 'bad', section: 's3', salience: clamp((w.loss / o.loss - 1) * 100, 0, 100), weakness: true, phase: PHASES.indexOf(w.phase),
+      text: 'In positions that are still open you lose most ground in the ' + w.phase.toLowerCase() + ': ' + f1(w.loss) + ' % win chance per move versus ' + f1(o.loss) + ' % in the ' + o.phase.toLowerCase() + '.',
+      title: 'Cut the ' + w.phase.toLowerCase() + ' losses', evidence: f1(w.loss) + ' % win chance lost per move in undecided positions of the ' + w.phase.toLowerCase() + ', the highest of your three phases (' + fmtInt(w.unMoves) + ' moves in ' + fmtInt(w.games) + ' analysed games).' });
+  }
+  // 3 conversion
+  const cv = S.conv;
+  if (cv.advN >= 10) {
+    const bad = cv.conv < 85;
+    push({ id: 'conv', kind: bad ? 'bad' : 'good', section: 's5', salience: bad ? clamp((90 - cv.conv) * 1.6, 0, 100) : 15, weakness: bad,
+      text: bad ? 'You win only ' + f1(cv.conv) + ' % of games in which you were clearly winning; ' + fmtInt(cv.thrown) + ' such games slipped away.' : 'You convert ' + f1(cv.conv) + ' % of clearly winning positions (' + fmtInt(cv.advWon) + ' of ' + fmtInt(cv.advN) + ').',
+      title: 'Convert winning positions', evidence: fmtInt(cv.thrown) + ' of ' + fmtInt(cv.advN) + ' games with a clear advantage (75 % win chance or more for two moves) were not won.' });
+  }
+  // 3b endgame entry (amended R-37, always evaluated): result of games that enter the endgame better / level
+  const EN = S.path.table.end, eb = EN[0], eq = EN[1], ew = EN[2];
+  if (eb.n >= 10 || eq.n >= 10) {
+    const useB = eb.n >= 10, weak = useB ? eb.score < 90 : eq.score < 55;
+    push({ id: 'eg-enter', kind: weak ? 'bad' : 'good', section: 's6', salience: weak ? (useB ? clamp((90 - eb.score) * 1.6, 0, 100) : clamp((55 - eq.score) * 1.6, 0, 100)) : 10, weakness: weak,
+      text: (useB ? 'When you enter the endgame clearly better (60 % win chance or more) you score ' + f1(eb.score) + ' % (n = ' + fmtInt(eb.n) + ')' : 'When you enter the endgame level you score ' + f1(eq.score) + ' %') + (useB && eq.n >= 10 ? '; when it is level, ' + f1(eq.score) + ' % (n = ' + fmtInt(eq.n) + ').' : '.'),
+      title: 'Win the endgames you enter better', evidence: 'Score ' + (eb.n ? f1(eb.score) + ' % from ' + fmtInt(eb.n) + ' endgames entered at 60 % or more' : 'n/a') + ', ' + (eq.n ? f1(eq.score) + ' % from ' + fmtInt(eq.n) + ' level ones' : 'n/a') + ', ' + (ew.n ? f1(ew.score) + ' % from ' + fmtInt(ew.n) + ' entered worse (below 40 %)' : 'n/a') + '.' });
+  }
+  // 4 openings (family, per colour)
+  let bestOp = null, worstOp = null;
+  for (const col of ['white', 'black']) for (const r of S.openingsFamily[col]) {
+    if (r.n < MIN_GAMES || r.nElig < MIN_GAMES || !Number.isFinite(r.sve) || !Number.isFinite(r.se) || r.key === 'Unknown opening') continue;
+    if (Math.abs(r.sve) < r.se * 0.7) continue; // not distinguishable from noise
+    if (!worstOp || r.sve < worstOp.sve) worstOp = r; if (!bestOp || r.sve > bestOp.sve) bestOp = r;
+  }
+  if (worstOp && worstOp.sve <= -5) push({ id: 'open-bad', kind: 'bad', section: 's4', salience: clamp(-worstOp.sve * 5, 0, 100), weakness: true, op: worstOp,
+    text: 'As ' + side(worstOp.color) + ' in the ' + worstOp.key + ' you score ' + f1(-worstOp.sve) + ' points below expectation (n = ' + fmtInt(worstOp.n) + ').',
+    title: 'Fix your ' + worstOp.key + ' as ' + side(worstOp.color), evidence: 'Score vs expected ' + signed1(worstOp.sve) + ' points over ' + fmtInt(worstOp.n) + ' games (' + f1(worstOp.score) + ' % scored).' });
+  if (bestOp && bestOp.sve >= 5) push({ id: 'open-good', kind: 'good', section: 's4', salience: clamp(bestOp.sve * 3, 0, 100), weakness: false,
+    text: 'As ' + side(bestOp.color) + ' in the ' + bestOp.key + ' you score ' + f1(bestOp.sve) + ' points above expectation (n = ' + fmtInt(bestOp.n) + ').' });
+  // 5 endgame type (amended R-35): loss per move in undecided positions while in the type
+  const et = S.endgameTypes.filter((r) => !r.isSub && r.n && r.nAn >= MIN_ANALYSED && r.unMoves >= 40 && Number.isFinite(r.loss));
+  if (et.length >= 2) {
+    const s = et.slice().sort((a, b) => b.loss - a.loss), w = s[0], others = s.slice(1), om = sum(others.map((r) => r.loss * r.unMoves)) / sum(others.map((r) => r.unMoves));
+    if (w.loss >= 1.2 * om) push({ id: 'eg-type', kind: 'bad', section: 's6', salience: clamp((w.loss / om - 1) * 70, 0, 100), weakness: true, egKey: w.key,
+      text: 'Your ' + w.type.toLowerCase() + ' endgames cost the most: ' + f1(w.loss) + ' % win chance per move in open positions versus ' + f1(om) + ' % in other endgames (n = ' + fmtInt(w.nAn) + ' games).',
+      title: 'Practise ' + w.type.toLowerCase() + ' endgames', evidence: f1(w.loss) + ' % win chance lost per move in undecided ' + w.type.toLowerCase() + ' endgames (' + fmtInt(w.nAn) + ' analysed games), versus ' + f1(om) + ' % in the other types.' });
+  }
+  // 6 clock
+  const rem = S.clock.rem;
+  if (rem[3].n >= 150 && rem[0].n >= 300 && rem[0].b100 > 0) {
+    const ratio = rem[3].b100 / rem[0].b100;
+    if (ratio >= 1.5) push({ id: 'clock', kind: 'bad', section: 's5', salience: clamp((ratio - 1) * 40, 0, 100), weakness: true,
+      text: 'With under 10 % of your clock left you blunder ' + f1(rem[3].b100 * 1) + ' times per 100 moves, ' + f1(ratio) + ' times as often as with more than half left.',
+      title: 'Manage the clock', evidence: f1(rem[3].b100) + ' blunders per 100 moves under 10 % of the clock, ' + f1(rem[0].b100) + ' with more than 50 % left (' + fmtInt(rem[3].n) + ' and ' + fmtInt(rem[0].n) + ' moves).' });
+  }
+  // 7 time losses from winning positions
+  const fl = S.endings.flagLostWinning.length;
+  if (fl >= 3) push({ id: 'flag', kind: 'bad', section: 's5', salience: clamp(fl * 10, 0, 100), weakness: true,
+    text: fmtInt(fl) + ' games were lost on time from a winning position (70 % win chance or more at the end).', title: 'Stop losing won games on time', evidence: fmtInt(fl) + ' of ' + fmtInt(S.endings.nAnalysedLost) + ' analysed time losses were winning when the clock ran out.' });
+  // 8 quality trend
+  const qt = S.quality;
+  if (Number.isFinite(qt.lastLoss) && Number.isFinite(qt.prevLoss) && qt.prevLoss > 0) {
+    const dv = qt.lastLoss - qt.prevLoss;
+    if (Math.abs(dv) >= 0.3 && Math.abs(dv) / qt.prevLoss >= 0.1) push({ id: 'quality', kind: dv < 0 ? 'good' : 'bad', section: 's2', salience: clamp(Math.abs(dv) / qt.prevLoss * 100, 0, 100), weakness: false,
+      text: 'Your average win-chance loss per move ' + (dv < 0 ? 'fell' : 'rose') + ' from ' + f1(qt.prevLoss) + ' % to ' + f1(qt.lastLoss) + ' % over your last ' + qt.win + ' analysed games.' });
+  }
+  // 9 relaxing when ahead
+  const sit = S.situations;
+  if (sit[0].n >= 150 && sit[1].n >= 300 && sit[1].b100 > 0 && sit[0].b100 / sit[1].b100 >= 1.3) push({ id: 'ahead', kind: 'bad', section: 's5', salience: clamp((sit[0].b100 / sit[1].b100 - 1) * 80, 0, 100), weakness: true,
+    text: 'When clearly ahead you blunder ' + f1(sit[0].b100) + ' times per 100 moves, versus ' + f1(sit[1].b100) + ' in level positions.', title: 'Stay focused when ahead', evidence: f1(sit[0].b100) + ' blunders per 100 moves when ahead (' + fmtInt(sit[0].n) + ' moves) against ' + f1(sit[1].b100) + ' when level.' });
+  // 10 missed chances
+  const ms = S.missed;
+  if (ms.opp >= 30 && ms.rate >= 30) push({ id: 'giveback', kind: 'bad', section: 's5', salience: clamp(ms.rate * 0.8, 0, 100), weakness: true,
+    text: 'After an opponent\'s mistake you give the advantage straight back in ' + f1(ms.rate) + ' % of cases (' + fmtInt(ms.back) + ' of ' + fmtInt(ms.opp) + ').', title: 'Punish opponent mistakes', evidence: fmtInt(ms.back) + ' of ' + fmtInt(ms.opp) + ' opponent mistakes were answered by a mistake or blunder of yours.' });
+  c.sort((a, b) => b.salience - a.salience);
+  const story = []; const seen = {};
+  for (const x of c) { const key = x.id.split('-')[0]; if (key === 'rating' && seen.rating >= 1) continue; seen[key] = (seen[key] || 0) + 1; story.push(x); if (story.length >= 4) break; }
+  let focus = c.filter((x) => x.weakness).slice(0, 5);
+  // the user's training focus is endgames: an endgame item is always part of S7 when a rule fired (amended R-37)
+  if (!focus.some((x) => x.id.startsWith('eg-'))) { const e = c.find((x) => x.id.startsWith('eg-') && x.weakness); if (e) focus = focus.slice(0, 4).concat([e]); }
+  for (const f of focus) f.examples = examplesFor(f, S);
+  return { story, focus, all: c };
+}
+
+/* example games for the focus areas (links point at the relevant ply) */
+function examplesFor(f, S) {
+  const view = S.view, an = view.filter((g) => g.analysed);
+  let ex = [];
+  const mk = (g, ply, label) => ({ id: g.id, color: g.color, ply: Math.max(1, Math.min(ply, g.plies || ply)), label, t: g.t, opp: g.oppName, result: g.result });
+  if (f.id === 'phase') {
+    const p = f.phase;
+    ex = an.filter((g) => g.d.worst[p] && g.d.worst[p].loss >= 20).sort((a, b) => b.d.worst[p].loss - a.d.worst[p].loss).slice(0, 5).map((g) => mk(g, g.d.worst[p].ply, f1(g.d.worst[p].loss) + ' % win chance lost on one move'));
+  } else if (f.id === 'conv') {
+    ex = an.filter((g) => g.d.adv && g.result < 1).sort((a, b) => a.result - b.result || b.t - a.t).slice(0, 5).map((g) => mk(g, g.d.thrown ? g.d.thrown.ply : g.plies, (g.result === 0 ? 'Lost' : 'Drawn') + ' a clearly winning position' + (g.d.thrown ? ' (it slipped at move ' + Math.ceil(g.d.thrown.ply / 2) + ')' : '')));
+  } else if (f.id === 'eg-enter') {
+    ex = an.filter((g) => g.d.wcAt.end >= 60 && g.result < 1 && g.d.worst[2]).sort((a, b) => a.result - b.result || b.d.worst[2].loss - a.d.worst[2].loss).slice(0, 5).map((g) => mk(g, g.d.worst[2].ply, (g.result === 0 ? 'Lost' : 'Drawn') + ' after entering the endgame at ' + fmtInt(Math.round(g.d.wcAt.end)) + ' % win chance'));
+  } else if (f.id === 'open-bad') {
+    ex = view.filter((g) => g.color === f.op.color && groupKey(g, 'family') === f.op.key && g.result === 0).sort((a, b) => b.t - a.t).slice(0, 5).map((g) => mk(g, g.opening ? g.opening.ply : 1, 'Lost, end of the book line'));
+  } else if (f.id === 'eg-type') {
+    const row = S.endgameTypes.find((r) => r.key === f.egKey), L = [];
+    for (const g of (row ? row.games : [])) { if (!g.analysed) continue; let best = null; for (const r of egRuns(g, EG_MIN_RUN)) { if (row.isSub ? EG_SUBS[r.sub] !== row.key : EG_TYPES[r.type] !== row.key) continue; for (let j = r.start; j < r.start + r.len && j < g.d.ml.length; j++) { const l = g.d.ml[j]; if (Number.isFinite(l) && g.d.mbf[j] >= 20 && g.d.mbf[j] <= 80 && (!best || l > best.l)) best = { l, j }; } } if (best && best.l >= 15) L.push([g, best]); }
+    ex = L.sort((a, b) => b[1].l - a[1].l).slice(0, 5).map(([g, b]) => mk(g, b.j + 1, f1(b.l) + ' % lost in a ' + f.egKey.toLowerCase() + ' endgame'));
+  } else if (f.id === 'clock') {
+    ex = an.filter((g) => g.d.bl.some((b) => b.rem === 3)).sort((a, b) => b.t - a.t).slice(0, 5).map((g) => { const b = g.d.bl.filter((x) => x.rem === 3).sort((p, q) => q.loss - p.loss)[0]; return mk(g, b.ply, 'Blunder with under 10 % of the clock'); });
+  } else if (f.id === 'flag') {
+    ex = (view.analysisFlag || []).slice(0, 5).map((g) => mk(g, g.plies, 'Flagged from ' + f1(g.d.wcAt.fin) + ' % win chance'));
+  } else if (f.id === 'ahead') {
+    const L = []; for (const g of an) for (const b of g.d.bl) if (b.sit === 0) L.push([g, b]);
+    ex = L.sort((a, b) => b[1].loss - a[1].loss).slice(0, 5).map(([g, b]) => mk(g, b.ply, 'Blunder when clearly ahead (' + f1(b.loss) + ' % lost)'));
+  } else if (f.id === 'giveback') {
+    const L = []; for (const g of an) for (const b of g.d.give) L.push([g, b]);
+    ex = L.sort((a, b) => b[1].loss - a[1].loss).slice(0, 5).map(([g, b]) => mk(g, b.ply, 'Gave the advantage back (' + f1(b.loss) + ' % lost)'));
+  }
+  return ex;
+}
+
+/* ==========================================================================
+   Top level: compute everything for a view
+   ========================================================================== */
+function compute(all, f, ctx) {
+  const t0 = (typeof performance !== 'undefined' ? performance.now() : 0);
+  ctx = ctx || {};
+  const now = ctx.now || Date.now();
+  const base = filterBase(all, f);
+  const range = periodRange(f, now, all);
+  const view = inRange(base, range);
+  const an = analysedOf(view);
+  const S = { filters: f, now, view, analysed: an, n: view.length, nBase: base.length, nAll: all.length };
+  S.lastT = view.length ? Math.max(...view.map((g) => g.t)) : null;
+  S.firstT = view.length ? Math.min(...view.map((g) => g.t)) : null;
+  S.stats = groupStats(view);
+  view.analysisFlag = [];
+  S.phases = phaseStats(an);
+  S.situations = sumCells(an, 'sit', 3);
+  S.moveBands = sumCells(an, 'mv', 7);
+  S.clock = clockStats(an);
+  const miss = { opp: 0, back: 0 }; for (const g of an) { miss.opp += g.d.miss.opp; miss.back += g.d.miss.back; }
+  miss.rate = miss.opp ? miss.back / miss.opp * 100 : NaN; S.missed = miss;
+  S.endings = endings(view);
+  view.analysisFlag = S.endings.flagLostWinning.slice().sort((a, b) => b.t - a.t);
+  S.conv = convStats(an);
+  S.convTrend = convTrend(an);
+  S.path = pathStats(an);
+  S.decisive = decisiveStats(an);
+  S.quality = qualityTrend(an, 30);
+  S.monthly = monthlyScore(view);
+  S.phaseTrend = rollingMonths(an, 3, (w) => { const p = phaseStats(w); return { loss: p.map((x) => (x.unMoves >= 30 ? x.loss : NaN)), moves: p.map((x) => x.unMoves) }; });
+  S.endgameTypes = endgameTypes(view);
+  S.focus = focusSplit(an, ctx.focusT || null);
+  S.endgameTrend = endgameTrend(view);
+  S.openingsFamily = { white: openingTable(view, 'white', 'family'), black: openingTable(view, 'black', 'family') };
+  // rating per selected speed (history preferred, game ratings as fallback)
+  const speeds = f.speeds.filter((s) => SPEEDS.includes(s));
+  S.rating = { speeds: [] };
+  for (const sp of speeds) {
+    const gs = base.filter((g) => g.speed === sp), nIn = view.filter((g) => g.speed === sp).length;
+    let ser = historySeries(ctx.history, sp), src = 'history';
+    const own = gameRatingSeries(all, sp);
+    if (!ser || !ser.length) { ser = own; src = 'games'; }
+    if (!ser.length || !nIn) continue;
+    const hi = Number.isFinite(range.to) ? range.to : Infinity;
+    const lastGameT = Math.max(...view.filter((g) => g.speed === sp).map((g) => g.t));
+    const clipped = clipSeries(ser, range.from === -Infinity ? -Infinity : range.from, Math.min(hi, lastGameT + 2 * DAY));
+    if (!clipped.length) continue;
+    let peak = clipped[0]; for (const p of clipped) if (p[1] > peak[1]) peak = p;
+    const cur = clipped[clipped.length - 1];
+    const t6 = lastGameT - 183 * DAY, n6 = view.filter((g) => g.speed === sp && g.t >= t6).length;
+    const first6 = ser.filter((p) => p[0] >= t6)[0];
+    const startV = ser.some((p) => p[0] < t6) ? ratingAt(ser, t6) : (first6 ? first6[1] : NaN);
+    S.rating.speeds.push({ speed: sp, pts: clipped, n: nIn, peak, cur, src, delta6: Number.isFinite(startV) ? cur[1] - startV : null, n6, full: ser, prov: provisionalSpans(all.filter((g) => g.speed === sp && g.variant === 'standard' && g.rated && !g.oppIsAI)) });
+  }
+  S.rating.speeds.sort((a, b) => b.n - a.n);
+  // KPIs with change versus the previous equal-length period
+  S.kpi = kpis(base, view, f, range, S, ctx);
+  S.insights = insights(S, ctx);
+  S.ms = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
+  LD._last = S;
+  return S;
+}
+
+/* stretches of consecutive games played with a provisional rating (shaded on the rating chart) */
+function provisionalSpans(list) {
+  const L = list.slice().sort((a, b) => a.t - b.t), out = []; let cur = null;
+  for (const g of L) {
+    if (g.myProv) { if (!cur) { cur = { t0: g.t, t1: g.t, n: 0 }; out.push(cur); } cur.t1 = g.t; cur.n++; } else cur = null;
+  }
+  return out.filter((s) => s.n >= 3);
+}
+
+function kpis(base, view, f, range, S, ctx) {
+  let L, curL, prevL, label;
+  if (f.period === 'all' || !Number.isFinite(range.from)) {
+    const last = base.length ? Math.max(...base.map((g) => g.t)) : S.now;
+    curL = inRange(base, { from: last - 90 * DAY, to: Infinity }); prevL = inRange(base, { from: last - 180 * DAY, to: last - 90 * DAY - 1 });
+    label = 'last 90 days vs the 90 days before';
+  } else {
+    const to = Number.isFinite(range.to) ? Math.min(range.to, S.now) : S.now, len = to - range.from;
+    curL = view; prevL = inRange(base, { from: range.from - len, to: range.from - 1 });
+    label = 'vs the previous ' + Math.round(len / DAY) + ' days';
+  }
+  const one = (list) => {
+    const s = groupStats(list), an = analysedOf(list), acc = an.map((g) => g.accuracy).filter((x) => x != null), bl = an.filter((g) => g.counts).map((g) => g.counts.blunder);
+    return { n: s.n, score: s.score, accuracy: acc.length ? mean(acc) : NaN, nAcc: acc.length, blunders: bl.length ? mean(bl) : NaN, nBl: bl.length };
+  };
+  const cur = one(view), cw = one(curL), pw = one(prevL);
+  const ratings = S.rating.speeds.map((sp) => {
+    const t1 = curL.length ? Math.max(...curL.map((g) => g.t)) : S.now;
+    const t0 = f.period === 'all' ? t1 - 90 * DAY : range.from;
+    return { speed: sp.speed, current: sp.cur[1], change: Number.isFinite(t0) && t0 > -Infinity ? sp.cur[1] - ratingAt(sp.full, t0) : NaN };
+  });
+  return { cur, windowCur: cw, windowPrev: pw, label, ratings, windowIsView: !(f.period === 'all' || !Number.isFinite(range.from)) };
+}
+
+/* ==========================================================================
+   debug() for testers (R-02)
+   ========================================================================== */
+function debug() {
+  const S = LD._last; if (!S) return { error: 'no view computed yet' };
+  const r1 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : null);
+  const op = (rows) => rows.slice().sort((a, b) => b.n - a.n).slice(0, 5).map((r) => ({ key: r.key, n: r.n, w: r.w, d: r.d, l: r.l, score: r1(r.score), avgOpp: r1(r.avgOpp), exp: r1(r.exp), sve: r1(r.sve), nElig: r.nElig }));
+  return {
+    schema: SCHEMA, filters: S.filters, nView: S.n, wdl: { w: S.stats.w, d: S.stats.d, l: S.stats.l }, score: r1(S.stats.score), nEligible: S.stats.nElig, scoreVsExpected: r1(S.stats.sve), expected: r1(S.stats.exp),
+    nAnalysed: S.analysed.length, replayFailures: S.view.filter((g) => g.moves && !g.replayOk && g.variant === 'standard').length, replayFailuresAll: S.view.filter((g) => g.moves && !g.replayOk).length,
+    phases: S.phases.map((p) => ({ phase: p.phase, games: p.games, moves: p.moves, undecidedMoves: p.unMoves, loss: r1(p.loss), lossUndecided: r1(p.loss), lossAllMoves: r1(p.lossAll), decidedShare: r1(p.decShare), inacc: r1(p.inacc100), mist: r1(p.mist100), blun: r1(p.blun100) })),
+    phaseCounts: S.phases.map((p) => { let i = 0, m = 0, b = 0; const k = PHASES.indexOf(p.phase); for (const g of S.analysed) { i += g.d.ph[k].i; m += g.d.ph[k].m; b += g.d.ph[k].b; } return { phase: p.phase, inaccuracies: i, mistakes: m, blunders: b }; }),
+    conversion: { advN: S.conv.advN, advWon: S.conv.advWon, conv: r1(S.conv.conv), badN: S.conv.badN, saved: S.conv.saved, resil: r1(S.conv.resil) },
+    endgameTypes: S.endgameTypes.map((r) => ({ type: r.type, sub: r.isSub, n: r.n, nPractice: r.nPractice, nAnalysed: r.nAn, entry: r1(r.entry), nBetter: r.nBetter, conv: r1(r.conv), nWorse: r.nWorse, save: r1(r.save), undecidedMoves: r.unMoves, loss: r1(r.loss) })),
+    focusSplit: S.focus ? { t: S.focus.t, before: S.focus.before, after: S.focus.after, enough: S.focus.enough } : null,
+    rating: S.rating.speeds.map((s) => ({ speed: s.speed, cur: s.cur[1], delta6: s.delta6, n6: s.n6, provSpans: s.prov.length })),
+    openings: { white: op(S.openingsFamily.white), black: op(S.openingsFamily.black) },
+    missed: S.missed, insights: S.insights.story.map((x) => x.id), ms: r1(S.ms),
+  };
+}
+
+const LD = {
+  SCHEMA, EMPTY, MATE, DAY, MIN_GAMES, MIN_ANALYSED, SPEEDS, SPEED_LABEL, PHASES, DEFAULT_FILTERS,
+  clamp, sum, mean, sd, fmtInt, f1, f2, signed1, monthKey, monthStart, dayStr, mondayOf, winChance,
+  replay, applySAN, upgradeGame, classifyBoard, EG_TYPES, EG_SUBS, boardFromFen, placementOf, parseGame, derive, filterBase, periodRange, inRange, compute, insights, examplesFor,
+  groupStats, eligible, expectedScore, perfRating, openingTable, openingTree, lineOf, strengthBands, groupKey, ratingAt, historySeries, gameRatingSeries, monthRange,
+  debug, _last: null,
+};
+root.LD = LD;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<!-- app: loading, caching, state, rendering, events -->
+<script id="app">
+/* ==========================================================================
+   App part 1: helpers and SVG chart primitives (line, horizontal bars,
+   stacked bars, column bars with volume strip, weekly training bars, tooltips)
+   ========================================================================== */
+(function () {
+'use strict';
+const LD = window.LD;
+const DAY = LD.DAY;
+const A = window.LDApp = { st: null };
+
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
+};
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const fint = LD.fmtInt, f1 = LD.f1, sgn = LD.signed1;
+const fdate = (t) => { const d = new Date(t); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
+const fday = (t) => { const d = new Date(t); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()]; };
+const fmonth = (t) => { const d = new Date(t); return MON[d.getUTCMonth()] + ' ' + String(d.getUTCFullYear()).slice(2); };
+const pct = (x) => (Number.isFinite(x) ? f1(x) + ' %' : '–');
+const trunc = (s, n) => (s.length > n ? s.slice(0, Math.max(1, n - 1)) + '…' : s);
+const plural = (n, a, b) => (n === 1 ? a : b || a + 's');
+const CW = 6.4; // average character width of the 12 px label font, used to size label columns
+Object.assign(A, { $, $$, esc, store, MON, fint, f1, sgn, fdate, fday, fmonth, pct, trunc, plural });
+
+/* ---------- scales ---------- */
+function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
+function niceTicks(lo, hi, n) {
+  if (!(hi > lo)) { hi = lo + 1; }
+  const step = niceStep((hi - lo) / Math.max(1, n)), out = [];
+  for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + step * 1e-9; v += step) out.push(Math.abs(v) < step * 1e-9 ? 0 : +v.toFixed(10));
+  return out;
+}
+function timeTicks(t0, t1, pw) {
+  const span = t1 - t0, max = Math.max(2, Math.floor(pw / 52)), out = [];
+  if (span < 75 * DAY) {
+    const stepD = Math.max(1, Math.ceil(span / DAY / max)); const d0 = new Date(t0);
+    for (let t = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth(), d0.getUTCDate()); t <= t1; t += stepD * DAY) if (t >= t0) { const d = new Date(t); out.push({ t, label: d.getUTCDate() + ' ' + MON[d.getUTCMonth()] }); }
+    return out;
+  }
+  const months = span / (30.44 * DAY), k = [1, 2, 3, 6, 12, 24, 60].find((s) => months / s <= max) || 60;
+  const d0 = new Date(t0); let mi = d0.getUTCFullYear() * 12 + d0.getUTCMonth();
+  mi = Math.ceil(mi / k) * k;
+  for (; ; mi += k) {
+    const y = Math.floor(mi / 12), m = mi % 12, t = Date.UTC(y, m, 1); if (t > t1) break; if (t < t0) continue;
+    out.push({ t, label: k >= 12 ? String(y) : MON[m] + ' ' + String(y).slice(2) });
+  }
+  return out;
+}
+const downsample = (pts, maxN) => { if (pts.length <= maxN) return pts; const k = Math.ceil(pts.length / maxN), o = []; for (let i = 0; i < pts.length; i += k) o.push(pts[i]); if (o[o.length - 1] !== pts[pts.length - 1]) o.push(pts[pts.length - 1]); return o; };
+const path = (pts) => pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('');
+const svgOpen = (w, h, label) => '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + esc(label) + '">';
+
+/* ---------- hover registry for line charts ---------- */
+const HOVER = new Map();
+A.HOVER = HOVER;
+
+/* Line chart. series: [{name, pts:[[t,v]], cls ('d'|'a'|'i'), width, dash, label (bool), fmt(v), dots, nAt}]
+   Options: x [t0,t1], y [lo,hi] (optional), yFmt, vlines [{t,label}], marks [{t,v,label,pos}], shades [{t0,t1,label}], xCats, labW */
+function lineChart(o) {
+  const w = o.w, hh = o.h || 220, labW = o.labW == null ? 0 : o.labW;
+  const m = { l: 40, r: Math.max(12, labW), t: 16, b: 22 };
+  const pw = Math.max(40, w - m.l - m.r), ph = hh - m.t - m.b;
+  let [t0, t1] = o.x; if (!(t1 > t0)) t1 = t0 + DAY;
+  let lo = Infinity, hi = -Infinity;
+  for (const s of o.series) for (const p of s.pts) if (Number.isFinite(p[1])) { if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
+  if (o.y) { lo = o.y[0]; hi = o.y[1]; }
+  if (!Number.isFinite(lo)) { lo = 0; hi = 1; }
+  if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+  const padv = o.y ? 0 : (hi - lo) * 0.1; lo -= padv; hi += padv;
+  const ticks = niceTicks(lo, hi, o.yTicks || 4);
+  if (o.y == null) { lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]); }
+  const X = (t) => m.l + (t - t0) / (t1 - t0) * pw, Y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * ph;
+  let s = svgOpen(w, hh, o.aria || '');
+  // shaded stretches (e.g. provisional rating)
+  for (const sh of o.shades || []) {
+    const a = X(Math.max(sh.t0, t0)), b = X(Math.min(sh.t1, t1)); if (b < a) continue;
+    s += '<rect x="' + a.toFixed(1) + '" y="' + m.t + '" width="' + Math.max(2, b - a).toFixed(1) + '" height="' + ph + '" class="shade"><title>' + esc(sh.label) + '</title></rect>';
+  }
+  for (const tv of ticks) { if (tv < lo || tv > hi) continue; const y = Y(tv); s += '<line class="grid" x1="' + m.l + '" x2="' + (m.l + pw) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '"/><text x="' + (m.l - 6) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end">' + esc(o.yFmt ? o.yFmt(tv) : fint(tv)) + '</text>'; }
+  const yBase = m.t + ph;
+  s += '<line class="axis" x1="' + m.l + '" x2="' + (m.l + pw) + '" y1="' + yBase + '" y2="' + yBase + '"/>';
+  const yAx = hh - 5;
+  if (o.xCats) for (const c of o.xCats) s += '<text x="' + X(c.x).toFixed(1) + '" y="' + yAx + '" text-anchor="middle">' + esc(c.label) + '</text>';
+  else for (const tk of timeTicks(t0, t1, pw)) s += '<text x="' + X(tk.t).toFixed(1) + '" y="' + yAx + '" text-anchor="middle">' + esc(tk.label) + '</text>';
+  for (const sh of o.shades || []) {
+    const a = X(Math.max(sh.t0, t0)), b = X(Math.min(sh.t1, t1)); if (b - a >= 4 && b >= a) s += '<text x="' + (a + 3).toFixed(1) + '" y="' + (yBase - 5) + '" class="shadelab">' + (b - a > 70 ? esc(sh.label) : '') + '</text>';
+  }
+  // vertical annotations, labelled near the bottom of the plot so they do not collide with peak labels
+  for (const v of o.vlines || []) {
+    if (v.t < t0 || v.t > t1) continue; const x = X(v.t);
+    const right = x > m.l + pw * 0.55;
+    s += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + (m.t - 2) + '" y2="' + yBase + '" class="si" stroke-dasharray="4 3" stroke-width="1"/><text class="lab" x="' + (x + (right ? -4 : 4)).toFixed(1) + '" y="' + (yBase - 16) + '" text-anchor="' + (right ? 'end' : 'start') + '">' + esc(v.label) + '</text>';
+  }
+  const ends = [];
+  for (const sr of o.series) {
+    const pts = downsample(sr.pts.filter((p) => Number.isFinite(p[1])), Math.max(60, pw * 1.5)).map((p) => [X(p[0]), Y(p[1])]);
+    if (!pts.length) continue;
+    if (sr.dots) for (const p of sr.dots) if (Number.isFinite(p[1])) s += '<circle cx="' + X(p[0]).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" r="2.6" class="fd" opacity=".45"/>';
+    if (pts.length === 1) s += '<circle cx="' + pts[0][0].toFixed(1) + '" cy="' + pts[0][1].toFixed(1) + '" r="3" class="f' + (sr.cls || 'd') + '"/>';
+    else s += '<path d="' + path(pts) + '" fill="none" class="s' + (sr.cls || 'd') + '" stroke-width="' + (sr.width || 2) + '" stroke-linejoin="round" stroke-linecap="round"' + (sr.dash ? ' stroke-dasharray="' + sr.dash + '"' : '') + '/>';
+    if (pts.length > 1 && pts.length <= 6) for (const p of pts) s += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3" class="f' + (sr.cls || 'd') + '"/>'; // few points: show them
+    const last = sr.pts.filter((p) => Number.isFinite(p[1])).slice(-1)[0];
+    if (sr.label && last) ends.push({ sr, y: Y(last[1]), x: X(last[0]), v: last[1], cls: sr.cls || 'd' });
+  }
+  // direct labels at line ends (two lines: name, value), pushed apart if they collide
+  ends.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 30) ends[i].y = ends[i - 1].y + 30;
+  for (const e of ends) {
+    s += '<circle cx="' + e.x.toFixed(1) + '" cy="' + (Y(e.v)).toFixed(1) + '" r="3.5" class="f' + e.cls + ' ring"/>';
+    s += '<text x="' + (e.x + 8).toFixed(1) + '" y="' + (e.y - 1).toFixed(1) + '" class="' + (e.cls === 'a' ? 'acc' : 'lab') + '">' + esc(e.sr.name) + '</text><text x="' + (e.x + 8).toFixed(1) + '" y="' + (e.y + 12).toFixed(1) + '" class="strong">' + esc((e.sr.fmt || String)(e.v)) + '</text>';
+  }
+  for (const mk of o.marks || []) {
+    if (mk.t < t0 || mk.t > t1) continue; const x = X(mk.t), y = Y(mk.v), below = mk.pos === 'below';
+    s += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.5" class="fi ring"/><text class="val" x="' + Math.min(Math.max(x, m.l + 24), m.l + pw - 24).toFixed(1) + '" y="' + (below ? y + 17 : y - 8).toFixed(1) + '" text-anchor="middle">' + esc(mk.label) + '</text>';
+  }
+  s += '<line class="xh" x1="0" x2="0" y1="' + m.t + '" y2="' + yBase + '" visibility="hidden"/>';
+  s += '</svg>';
+  if (o.id) {
+    const ref = o.series[0].pts.filter((p) => Number.isFinite(p[1]));
+    HOVER.set(o.id, { X, m, pw, ref, series: o.series, tipTitle: o.tipTitle || ((t) => fdate(t)), idx: ref.length - 1 });
+  }
+  return '<div class="lc" data-hv="' + (o.id || '') + '">' + s + '</div>';
+}
+function bindHover(el) {
+  $$('.lc[data-hv]', el).forEach((box) => {
+    const id = box.getAttribute('data-hv'), md = HOVER.get(id); if (!md || !md.ref.length) return;
+    const svg = box.querySelector('svg'), xh = svg.querySelector('.xh');
+    svg.setAttribute('tabindex', '0');
+    const show = (i, ev) => {
+      i = Math.max(0, Math.min(md.ref.length - 1, i)); md.idx = i;
+      const p = md.ref[i], x = md.X(p[0]); xh.setAttribute('x1', x); xh.setAttribute('x2', x); xh.setAttribute('visibility', 'visible');
+      let txt = md.tipTitle(p[0]);
+      for (const sr of md.series) { let v = NaN; for (const q of sr.pts) { if (q[0] <= p[0]) v = q[1]; else break; } if (Number.isFinite(v)) txt += '\n' + sr.name + ': ' + (sr.fmt || String)(v) + (sr.nAt ? ' (n ' + sr.nAt(p[0]) + ')' : ''); }
+      A.showTip(txt, ev ? ev.clientX : null, ev ? ev.clientY : null, svg);
+    };
+    svg.addEventListener('mousemove', (ev) => {
+      const r = svg.getBoundingClientRect(), mx = ev.clientX - r.left; let best = 0, bd = Infinity;
+      for (let i = 0; i < md.ref.length; i++) { const d = Math.abs(md.X(md.ref[i][0]) - mx); if (d < bd) { bd = d; best = i; } }
+      show(best, ev);
+    });
+    svg.addEventListener('mouseleave', () => { xh.setAttribute('visibility', 'hidden'); A.hideTip(); });
+    svg.addEventListener('focus', () => setTimeout(() => show(md.idx), 60));
+    svg.addEventListener('blur', () => { xh.setAttribute('visibility', 'hidden'); A.hideTip(); });
+    svg.addEventListener('keydown', (ev) => {
+      const step = Math.max(1, Math.floor(md.ref.length / 60)) * (ev.shiftKey ? 5 : 1);
+      if (ev.key === 'ArrowLeft') { show(md.idx - step); ev.preventDefault(); } else if (ev.key === 'ArrowRight') { show(md.idx + step); ev.preventDefault(); } else if (ev.key === 'Home') { show(0); ev.preventDefault(); } else if (ev.key === 'End') { show(md.ref.length - 1); ev.preventDefault(); }
+    });
+  });
+}
+
+/* Horizontal bars. rows: [{label, n, v, lo, hi, tone ('a'|'d'|'f'|'good'|'bad'|'i'), text, tip, key, sel, emph}]
+   Bars start at zero; negative values extend left (diverging). The label column is sized from the longest label,
+   the value column from the longest value text, so nothing is cut or leaves the svg box.
+   o.clip: axis range from the bars only, whiskers clipped at the range edge and marked with a small arrow.
+   o.valueCol: values printed in a fixed column at the right edge. */
+function hbars(o) {
+  const w = o.w, stacked = w < 520, rows = o.rows, rowH = (o.rowH || 26) + (stacked ? 16 : 0), top = o.hint ? 18 : 4; // narrow screens: label above the bar instead of beside it, so nothing is cut
+  const suffix = (r) => (r.n != null ? '  n ' + fint(r.n) : '');
+  const need = Math.max(...rows.map((r) => (r.label.length + suffix(r).length) * CW)) + 6;
+  const LW = stacked ? 0 : Math.max(90, Math.min(Math.ceil(need), Math.floor(w * 0.46)));
+  const vmax = Math.max(...rows.map((r) => (r.text != null ? String(r.text).length : 3) * CW)) + 10;
+  const vals = []; for (const r of rows) { vals.push(r.v); if (!o.clip) { if (Number.isFinite(r.lo)) vals.push(r.lo); if (Number.isFinite(r.hi)) vals.push(r.hi); } }
+  let mn = Math.min(0, ...vals.filter(Number.isFinite)), mx = Math.max(0, ...vals.filter(Number.isFinite));
+  if (o.max != null) mx = Math.max(mx, o.max);
+  if (mx - mn < 1e-9) mx = mn + 1;
+  if (o.clip) { const pad = (mx - mn) * 0.1; mn = mn < 0 ? mn - pad : mn; mx = mx > 0 ? mx + pad : mx; }
+  const diverging = mn < 0;
+  const x0 = (stacked ? 4 : LW + 8) + (diverging && !o.valueCol ? vmax : 0), x1 = w - (o.valueCol ? vmax + 6 : vmax) - 2;
+  const X = (v) => x0 + (Math.max(mn, Math.min(mx, v)) - mn) / (mx - mn) * Math.max(10, x1 - x0);
+  const h = top + rows.length * rowH + 4;
+  let s = svgOpen(w, h, o.aria || '');
+  if (o.hint) {
+    const narrow = X(0) - x0 < 120 || x1 - X(0) < 120;
+    s += '<text x="' + (X(0) - 5).toFixed(1) + '" y="10" text-anchor="end">&larr; ' + esc(narrow ? o.hint[0].split(' ')[0] : o.hint[0]) + '</text><text x="' + (X(0) + 5).toFixed(1) + '" y="10">' + esc(narrow ? o.hint[1].split(' ')[0] : o.hint[1]) + ' &rarr;</text>';
+  }
+  rows.forEach((r, i) => {
+    const y = top + i * rowH, cy = stacked ? y + rowH - 12 : y + rowH / 2, bh = Math.min(14, (stacked ? 14 : rowH - 10)), small = r.tone === 'f';
+    const lab = stacked ? trunc(r.label, Math.floor((w - 8) / CW) - suffix(r).length) : trunc(r.label, Math.max(6, Math.floor(LW / CW) - suffix(r).length));
+    s += '<g class="hit" tabindex="0" data-tip="' + esc(r.tip || '') + '" aria-label="' + esc((r.tip || r.label).replace(/\n/g, ', ')) + '"' + (r.key != null ? ' data-key="' + esc(r.key) + '" role="button"' : '') + '><rect class="focusring" x="0" y="' + y + '" width="' + w + '" height="' + rowH + '" rx="4"/>';
+    s += '<text class="' + (r.sel ? 'strong' : 'lab') + '" x="' + (stacked ? 2 : LW) + '" y="' + (stacked ? y + 13 : cy + 4) + '" text-anchor="' + (stacked ? 'start' : 'end') + '"' + (small ? ' opacity=".7"' : '') + '>' + esc(lab) + '<tspan class="nn">' + esc(suffix(r)) + '</tspan></text>';
+    if (Number.isFinite(r.v)) {
+      const xa = X(0), xb = X(r.v), bx = Math.min(xa, xb), bw = Math.max(1.5, Math.abs(xb - xa));
+      s += '<rect x="' + bx.toFixed(1) + '" y="' + (cy - bh / 2).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh + '" rx="2" class="f' + (r.tone || 'd') + '"/>';
+      let endV = r.v;
+      if (Number.isFinite(r.lo) && Number.isFinite(r.hi)) {
+        const a = X(r.lo), b = X(r.hi), clipL = r.lo < mn, clipR = r.hi > mx;
+        s += '<line class="sw" x1="' + a.toFixed(1) + '" x2="' + b.toFixed(1) + '" y1="' + cy + '" y2="' + cy + '" stroke-width="1.2"/>';
+        s += clipL ? '<path d="M' + (a + 5).toFixed(1) + ' ' + (cy - 3.5) + 'L' + a.toFixed(1) + ' ' + cy + 'L' + (a + 5).toFixed(1) + ' ' + (cy + 3.5) + '" class="swf"/>' : '<line class="sw" x1="' + a.toFixed(1) + '" x2="' + a.toFixed(1) + '" y1="' + (cy - 3) + '" y2="' + (cy + 3) + '" stroke-width="1.2"/>';
+        s += clipR ? '<path d="M' + (b - 5).toFixed(1) + ' ' + (cy - 3.5) + 'L' + b.toFixed(1) + ' ' + cy + 'L' + (b - 5).toFixed(1) + ' ' + (cy + 3.5) + '" class="swf"/>' : '<line class="sw" x1="' + b.toFixed(1) + '" x2="' + b.toFixed(1) + '" y1="' + (cy - 3) + '" y2="' + (cy + 3) + '" stroke-width="1.2"/>';
+        if (!o.clip) endV = r.v >= 0 ? r.hi : r.lo;
+      }
+      const txt = r.text != null ? r.text : String(r.v);
+      if (o.valueCol) s += '<text class="' + (r.emph ? 'strong' : 'val') + '" x="' + (w - 2) + '" y="' + (cy + 4) + '" text-anchor="end">' + esc(txt) + '</text>';
+      else {
+        const tx = r.v < 0 ? X(Math.min(endV, r.v)) - 5 : X(Math.max(endV, r.v)) + 5;
+        s += '<text class="' + (r.emph ? 'strong' : 'val') + '" x="' + tx.toFixed(1) + '" y="' + (cy + 4) + '" text-anchor="' + (r.v < 0 ? 'end' : 'start') + '">' + esc(txt) + '</text>';
+      }
+    } else s += '<text class="val" x="' + (X(0) + 4) + '" y="' + (cy + 4) + '">n/a</text>';
+    s += '</g>';
+  });
+  s += '<line class="axis" x1="' + X(0).toFixed(1) + '" x2="' + X(0).toFixed(1) + '" y1="' + (top - 2) + '" y2="' + (h - 2) + '"/>';
+  return s + '</svg>';
+}
+
+/* Stacked bars for W/D/L by ending; losses from a winning position (lossWin) are the only red part */
+function stackBars(o) {
+  const w = o.w, stacked = w < 520, rowH = stacked ? 44 : 28, LW = stacked ? 0 : Math.max(100, Math.min(Math.ceil(Math.max(...o.rows.map((r) => (r.label.length + String(r.n).length + 5) * CW)) + 6), Math.floor(w * 0.4))), x0 = stacked ? 2 : LW + 8, x1 = w - 78, bw = Math.max(40, x1 - x0);
+  let s = svgOpen(w, o.rows.length * rowH + 4, o.aria || '');
+  o.rows.forEach((r, i) => {
+    const y = i * rowH + 2, cy = stacked ? y + rowH - 12 : y + rowH / 2; let x = x0;
+    s += '<g class="hit" tabindex="0" data-tip="' + esc(r.tip) + '" aria-label="' + esc(r.tip.replace(/\n/g, ', ')) + '"><rect class="focusring" x="0" y="' + y + '" width="' + w + '" height="' + rowH + '" rx="4"/><text class="lab" x="' + (stacked ? 2 : LW) + '" y="' + (stacked ? y + 13 : cy + 4) + '" text-anchor="' + (stacked ? 'start' : 'end') + '">' + esc(r.label) + '<tspan class="nn">  n ' + r.n + '</tspan></text>';
+    [['w', r.w, 'fi'], ['d', r.d, 'fa2'], ['l', r.l, 'fd']].forEach(([k, c, cls]) => {
+      if (!c) return; const wd = c / r.n * bw;
+      s += '<rect x="' + x.toFixed(1) + '" y="' + (cy - 7) + '" width="' + Math.max(1, wd - 1.5).toFixed(1) + '" height="14" rx="2" class="' + cls + '"/>';
+      if (k === 'l' && r.lossWin) s += '<rect x="' + x.toFixed(1) + '" y="' + (cy - 7) + '" width="' + Math.max(2, r.lossWin / r.n * bw).toFixed(1) + '" height="14" rx="2" class="fbad"/>';
+      if (wd > 22) s += '<text x="' + (x + wd / 2 - 0.7).toFixed(1) + '" y="' + (cy + 4) + '" text-anchor="middle" style="fill:#fff;font-size:11px;font-weight:600;stroke:none">' + c + '</text>';
+      x += wd;
+    });
+    s += '<text class="val" x="' + (x1 + 6) + '" y="' + (cy + 4) + '">' + f1(r.l / r.n * 100) + ' % lost</text></g>';
+  });
+  return s + '</svg>';
+}
+
+/* Column bars around zero + a slim volume strip (monthly score vs expected).
+   o.band {i0, i1, v, label}: an accent line over the bars the headline is about. */
+function colBars(o) {
+  const w = o.w, hh = o.h || 210, vh = 34, m = { l: 40, r: 10, t: 22, b: 22 + vh + 16 }, pw = w - m.l - m.r, ph = hh - m.t - m.b;
+  const items = o.items;
+  const vals = []; for (const it of items) if (Number.isFinite(it.v)) vals.push(it.v);
+  let ext = Math.max(5, ...vals.map(Math.abs)) * 1.15; const ticks = niceTicks(-ext, ext, 4); ext = Math.max(Math.abs(ticks[0]), ticks[ticks.length - 1]);
+  const clampY = (v) => Math.max(-ext, Math.min(ext, v));
+  const Y = (v) => m.t + (1 - (clampY(v) + ext) / (2 * ext)) * ph, bwid = pw / items.length, nMax = Math.max(1, ...items.map((i) => i.n));
+  let s = svgOpen(w, hh, o.aria || '');
+  s += '<text x="' + m.l + '" y="11">&uarr; above expectation &nbsp;&nbsp; &darr; below</text>';
+  for (const tv of ticks) { const y = Y(tv); s += '<line class="' + (tv === 0 ? 'axis' : 'grid') + '" x1="' + m.l + '" x2="' + (w - m.r) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '"/><text x="' + (m.l - 6) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end">' + (tv > 0 ? '+' : tv < 0 ? '−' : '') + Math.abs(tv) + '</text>'; }
+  const stripY1 = m.t + ph + 20 + vh, every = Math.max(1, Math.ceil(items.length / Math.max(2, Math.floor(pw / 56))));
+  items.forEach((it, i) => {
+    const x = m.l + i * bwid, bw = Math.max(2, bwid - 3);
+    s += '<g class="hit" tabindex="0" data-tip="' + esc(it.tip) + '" aria-label="' + esc(it.tip.replace(/\n/g, ', ')) + '"><rect class="focusring" x="' + x.toFixed(1) + '" y="' + m.t + '" width="' + bwid.toFixed(1) + '" height="' + (hh - m.t - 8) + '" rx="3"/>';
+    if (Number.isFinite(it.v)) { const y0 = Y(0), y1 = Y(it.v); s += '<rect x="' + (x + 1.5).toFixed(1) + '" y="' + Math.min(y0, y1).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1.5, Math.abs(y1 - y0)).toFixed(1) + '" rx="2" class="f' + (it.tone || 'd') + '"/>'; }
+    if (Number.isFinite(it.lo) && Number.isFinite(it.hi)) { const cx = x + bwid / 2; s += '<line class="sw" x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="' + Y(it.lo).toFixed(1) + '" y2="' + Y(it.hi).toFixed(1) + '" stroke-width="1"/>'; }
+    const hv = it.n / nMax * vh; s += '<rect x="' + (x + 1.5).toFixed(1) + '" y="' + (stripY1 - hv).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, hv).toFixed(1) + '" rx="1" class="fa2"/>';
+    s += '</g>';
+    if (i % every === 0) s += '<text x="' + (x + bwid / 2).toFixed(1) + '" y="' + (hh - 4) + '" text-anchor="middle">' + esc(it.label) + '</text>';
+  });
+  if (o.band) {
+    const a = m.l + o.band.i0 * bwid + 2, b = m.l + (o.band.i1 + 1) * bwid - 2, y = Y(o.band.v);
+    s += '<line x1="' + a.toFixed(1) + '" x2="' + b.toFixed(1) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" class="sa" stroke-width="3" stroke-linecap="round"/><text class="acc" x="' + Math.min(b, w - m.r).toFixed(1) + '" y="' + (y - 7).toFixed(1) + '" text-anchor="end">' + esc(o.band.label) + '</text>';
+  }
+  s += '<line class="axis" x1="' + m.l + '" x2="' + (w - m.r) + '" y1="' + stripY1 + '" y2="' + stripY1 + '"/><text x="' + (w - m.r) + '" y="' + (stripY1 - vh - 5) + '" text-anchor="end">Games per month (grey strip), max ' + nMax + '</text>';
+  return s + '</svg>';
+}
+
+/* Weekly training minutes, stacked by category in muted colours (own small panel, last N weeks) */
+function weekBars(o) {
+  const w = o.w, hh = o.h || 130, m = { l: 40, r: 8, t: 8, b: 22 }, pw = w - m.l - m.r, ph = hh - m.t - m.b, W = o.weeks;
+  const maxM = Math.max(60, ...W.map((x) => x.total)), ticks = niceTicks(0, maxM, 3), top = ticks[ticks.length - 1];
+  const Y = (v) => m.t + (1 - v / top) * ph, bwid = pw / W.length;
+  let s = svgOpen(w, hh, o.aria || '');
+  for (const tv of ticks) { const y = Y(tv); s += '<line class="' + (tv === 0 ? 'axis' : 'grid') + '" x1="' + m.l + '" x2="' + (w - m.r) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '"/><text x="' + (m.l - 6) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end">' + tv + '</text>'; }
+  const every = Math.max(1, Math.ceil(W.length / Math.max(2, Math.floor(pw / 58))));
+  W.forEach((wk, i) => {
+    const x = m.l + i * bwid, bw = Math.max(3, bwid - 4); let y = Y(0);
+    s += '<g class="hit" tabindex="0" data-tip="' + esc(o.tip(wk)) + '" aria-label="' + esc(o.tip(wk).replace(/\n/g, ', ')) + '"><rect class="focusring" x="' + x.toFixed(1) + '" y="' + m.t + '" width="' + bwid.toFixed(1) + '" height="' + (hh - m.t - 6) + '" rx="3"/>';
+    for (const c of o.cats) { const mm = wk.cats[c.key] || 0; if (!mm) continue; const hgt = mm / top * ph; y -= hgt; s += '<rect x="' + (x + 2).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, hgt - 1).toFixed(1) + '" class="fc' + c.i + ' mute"/>'; }
+    s += '</g>';
+    if (i % every === 0) s += '<text x="' + (x + bwid / 2).toFixed(1) + '" y="' + (hh - 5) + '" text-anchor="middle">' + esc(fday(wk.t)) + '</text>';
+  });
+  return s + '</svg>';
+}
+
+/* ---------- tooltip ---------- */
+const tip = () => $('#tip');
+A.showTip = function (txt, cx, cy, anchor) {
+  const t = tip(); if (!txt) { t.style.display = 'none'; return; }
+  t.textContent = txt; t.style.display = 'block';
+  const tw = t.offsetWidth, th = t.offsetHeight; let x, y;
+  if (cx == null && anchor) { const r = anchor.getBoundingClientRect(); x = r.left + 20; y = r.top + 8; } else { x = cx + 14; y = cy + 14; }
+  x = Math.max(6, Math.min(x, window.innerWidth - tw - 6)); y = Math.max(6, Math.min(y, window.innerHeight - th - 6));
+  t.style.left = x + 'px'; t.style.top = y + 'px';
+};
+A.hideTip = function () { tip().style.display = 'none'; };
+function tipForFocus(el) { // position from the element's current rectangle (after the browser has scrolled it into view)
+  const r = el.getBoundingClientRect(); A.showTip(el.getAttribute('data-tip'), r.left + Math.min(r.width, 160), r.bottom - 4);
+}
+document.addEventListener('mouseover', (e) => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el && el.getAttribute('data-tip')) A.showTip(el.getAttribute('data-tip'), e.clientX, e.clientY); });
+document.addEventListener('mousemove', (e) => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el && el.getAttribute('data-tip')) A.showTip(el.getAttribute('data-tip'), e.clientX, e.clientY); else if (!e.target.closest || !e.target.closest('.lc')) A.hideTip(); });
+document.addEventListener('focusin', (e) => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el && el.getAttribute('data-tip')) setTimeout(() => { if (document.activeElement === el || el.contains(document.activeElement)) tipForFocus(el); }, 60); }); // 60 ms: after the browser has scrolled the focused element into view
+document.addEventListener('focusout', (e) => { if (e.target.closest && e.target.closest('[data-tip]')) A.hideTip(); });
+window.addEventListener('scroll', () => { const el = document.activeElement; if (el && el.getAttribute && el.getAttribute('data-tip') && tip().style.display === 'block') tipForFocus(el); else A.hideTip(); }, { passive: true });
+
+Object.assign(A, { niceTicks, timeTicks, lineChart, bindHover, hbars, stackBars, colBars, weekBars });
+})();
+
+/* ==========================================================================
+   App part 2: sections S1 - S7 (headlines are computed from the data)
+   ========================================================================== */
+(function () {
+'use strict';
+const LD = window.LD, A = window.LDApp;
+const { $, $$, esc, fint, f1, sgn, fdate, fday, fmonth, pct, trunc, plural } = A;
+const SP = LD.SPEED_LABEL, DAY = LD.DAY;
+const B = (x) => '<b>' + x + '</b>';
+const plain = (h) => h.replace(/<[^>]+>/g, '');
+
+/* ---------- job registry: a chart's headline is rendered with the section, its SVG once the width is known ---------- */
+let jobs = new Map(), jobSeq = 0;
+A.resetJobs = () => { jobs = new Map(); jobSeq = 0; };
+function fig(title, sub, note, fn, cls) {
+  const id = ++jobSeq; jobs.set(id, fn);
+  return '<figure class="chart ' + (cls || '') + '" data-job="' + id + '"><h3>' + title + '</h3><p class="subtitle">' + sub + '</p><div class="plot"></div>' + (note ? '<p class="note">' + note + '</p>' : '') + '</figure>';
+}
+A.runJobs = function (root) {
+  $$('figure[data-job]', root).forEach((f) => {
+    const fn = jobs.get(+f.getAttribute('data-job')); if (!fn) return;
+    const plot = f.querySelector('.plot'), w = Math.max(240, Math.floor(plot.clientWidth || f.clientWidth || 300));
+    try { plot.innerHTML = fn(w); A.bindHover(plot); } catch (e) { plot.innerHTML = '<p class="empty">This chart could not be drawn.</p>'; console.error(e); }
+  });
+};
+const empty = (t) => '<p class="empty">' + t + '</p>';
+const NOAN = 'No analysed games in view (see the note under "The story in short").';
+const NO_ANALYSIS_HINT = 'None of the games in view has a Lichess computer analysis, so the charts about move quality stay empty. Lichess analyses a game only on request (free): open the game on Lichess and press "Request a computer analysis". Back here, Refresh re-checks your games from the last 60 days; to pick up analyses of older games use "Clear cache for this user" and load again.';
+const anNote = (S) => 'Based on analysed games only: ' + fint(S.analysed.length) + ' of ' + fint(S.n) + ' games in view (' + f1(S.n ? S.analysed.length / S.n * 100 : 0) + ' %).';
+const glink = (g, ply, text) => '<a href="https://lichess.org/' + g.id + '/' + g.color + (ply ? '#' + ply : '') + '" target="_blank" rel="noopener">' + text + '</a>';
+const resCls = (r) => (r === 1 ? 'W' : r === 0 ? 'L' : 'D'), resTxt = (r) => (r === 1 ? 'Won' : r === 0 ? 'Lost' : 'Drawn');
+const colName = (c) => (c === 'white' ? 'White' : 'Black');
+const section = (id, title, lead, body) => '<section class="sec" id="' + id + '"><h2>' + title + '</h2>' + (lead ? '<p class="lead">' + lead + '</p>' : '') + body + '</section>';
+/* index of the clear leader of vals (needs n >= minN and a lead of `ratio` over the runner-up), else -1 */
+function leader(vals, ns, minN, ratio) {
+  const ok = vals.map((v, i) => [v, i]).filter(([v, i]) => Number.isFinite(v) && ns[i] >= minN).sort((a, b) => b[0] - a[0]);
+  return ok.length >= 2 && ok[1][0] > 0 && ok[0][0] >= ratio * ok[1][0] ? ok[0][1] : -1;
+}
+
+/* ---------- training overlay data ---------- */
+function trainingOverlay(st) {
+  const T = st.training; if (!T || !Array.isArray(T.sessions) || !T.sessions.length) return null;
+  const who = T.settings && T.settings.lichessUser ? String(T.settings.lichessUser).toLowerCase() : '';
+  if (who !== st.key) return null;
+  const cats = [{ key: 'tactics', i: 1, name: 'tactics' }, { key: 'endgames', i: 2, name: 'endgames' }, { key: 'openings', i: 3, name: 'openings' }, { key: 'analysis', i: 4, name: 'analysis' }];
+  const wk = new Map(); let focusT = null;
+  for (const s of T.sessions) {
+    if (!s.date || !(s.minutes > 0)) continue;
+    const t = Date.parse(s.date + 'T00:00:00Z'); if (!Number.isFinite(t)) continue;
+    const mon = LD.mondayOf(t); let w = wk.get(mon); if (!w) { w = { t: mon, cats: {}, total: 0 }; wk.set(mon, w); }
+    w.cats[s.cat] = (w.cats[s.cat] || 0) + s.minutes; w.total += s.minutes;
+    if (s.cat === 'endgames' && (focusT == null || t < focusT)) focusT = t;
+  }
+  const weeks = Array.from(wk.values()).sort((a, b) => a.t - b.t);
+  return { weeks, cats, focusT, tip: (w) => 'Week of ' + fdate(w.t) + '\n' + cats.filter((c) => w.cats[c.key]).map((c) => c.name + ': ' + Math.round(w.cats[c.key]) + ' min').join('\n') + '\nTotal ' + Math.round(w.total) + ' min' };
+}
+A.trainingOverlay = trainingOverlay;
+
+/* ==========================================================================
+   S1
+   ========================================================================== */
+function boldFirst(txt) {
+  const m = /\d[\d,.]*(?: %| points| times| games)?/.exec(txt); // bold the first number (on raw text, then escape the parts)
+  return m ? esc(txt.slice(0, m.index)) + '<b>' + esc(m[0]) + '</b>' + esc(txt.slice(m.index + m[0].length)) : esc(txt);
+}
+function secStory(S, st) {
+  let h = '';
+  const ins = S.insights.story;
+  if (!ins.length) h += '<ul class="story"><li><span class="mark neutral">•</span><span>' + (S.n < 30 ? 'Too few games in view for reliable takeaways. Widen the period or add time controls.' : 'No clear pattern stands out with the current filters (categories need about 10 games to count).') + '</span></li></ul>';
+  else h += '<ul class="story">' + ins.map((x) => '<li><span class="mark ' + x.kind + '" aria-label="' + (x.kind === 'good' ? 'good news' : x.kind === 'bad' ? 'to improve' : 'note') + '">' + (x.kind === 'good' ? '▲' : x.kind === 'bad' ? '▼' : '•') + '</span><span>' + boldFirst(x.text) + ' <button class="link" data-go="' + x.section + '">see chart</button></span></li>').join('') + '</ul>';
+  if (S.n && !S.analysed.length) h += '<p class="empty">' + esc(NO_ANALYSIS_HINT) + '</p>';
+  // KPI tiles: every tile states its scope (F-16)
+  const k = S.kpi, c = k.cur, a = k.windowCur, b = k.windowPrev, all = !k.windowIsView;
+  const scope = all ? 'last 90 days' : 'this period', vs = all ? 'vs the 90 days before' : k.label;
+  const delta = (x, y, fmt, upGood) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return '<span class="muted">no earlier period to compare</span>';
+    const d = x - y; if (Math.abs(d) < 0.05) return '<span class="muted">■ unchanged ' + esc(vs) + '</span>';
+    const cls = upGood == null ? '' : ((d > 0) === upGood ? 'up' : 'down');
+    return '<span class="' + cls + '">' + (d > 0 ? '▲ ' : '▼ ') + fmt(Math.abs(d)) + '</span> <span class="muted">' + esc(vs) + '</span>';
+  };
+  const tile = (key, v, d, sub) => '<div class="kpi"><div class="k">' + key + '</div><div class="v">' + v + '</div><div class="d">' + d + '</div><div class="s">' + sub + '</div></div>';
+  let kp = '';
+  kp += tile('Games, ' + scope, fint(a.n), delta(a.n, b.n, (x) => fint(x), null), all ? 'in view: ' + fint(S.n) : '');
+  kp += tile('Score, ' + scope, pct(a.score), delta(a.score, b.score, (x) => f1(x) + ' pts', true), all ? 'whole view: ' + pct(c.score) : '');
+  for (const r of k.ratings) kp += tile(SP[r.speed] + ' rating now', fint(r.current), Number.isFinite(r.change) ? delta(r.change, 0, (x) => fint(x) + ' pts', true).replace(esc(vs), all ? 'in the last 90 days' : 'in this period') : '<span class="muted">–</span>', '');
+  kp += tile('Accuracy, ' + scope, Number.isFinite(a.accuracy) ? f1(a.accuracy) + ' %' : '–', Number.isFinite(a.accuracy) ? delta(a.accuracy, b.accuracy, (x) => f1(x) + ' pts', true) : '<span class="muted">no analysed games</span>', (all && Number.isFinite(c.accuracy) ? 'whole view: ' + f1(c.accuracy) + ' % · ' : '') + 'n ' + fint(a.nAcc) + ' analysed');
+  kp += tile('Blunders per game, ' + scope, Number.isFinite(a.blunders) ? f1(a.blunders) : '–', Number.isFinite(a.blunders) ? delta(a.blunders, b.blunders, (x) => f1(x), false) : '<span class="muted">no analysed games</span>', (all && Number.isFinite(c.blunders) ? 'whole view: ' + f1(c.blunders) + ' · ' : '') + 'n ' + fint(a.nBl) + ' analysed');
+  h += '<div class="kpis">' + kp + '</div>';
+  return section('s1', 'The story in short', 'Two questions: am I getting better, and where do I lose points? The sentences below are computed from your games for the current filters; each needs a minimum number of games.', h);
+}
+
+/* ==========================================================================
+   S2 development over time
+   ========================================================================== */
+function secDev(S, st) {
+  let h = '';
+  const rs = S.rating.speeds, main = rs[0], ov = trainingOverlay(st);
+  let title, sub;
+  if (!main) { title = 'No rating history in view'; sub = 'Needs rated games in the selected time controls.'; }
+  else {
+    const d6 = main.delta6, nm = SP[main.speed].toLowerCase();
+    title = 'Your ' + nm + ' rating is ' + B(fint(main.cur[1])) + (d6 == null || main.n6 < 10 ? '' : Math.abs(d6) < 10 ? ', flat over 6 months' : ', ' + (d6 > 0 ? 'up ' : 'down ') + B(fint(Math.abs(d6))) + ' points in 6 months');
+    sub = 'Rating after each game (' + (main.src === 'history' ? 'Lichess rating history' : 'game records') + '), ' + rs.map((r) => SP[r.speed] + ' ' + fint(r.n) + ' games').join(', ') + '. Peak and current marked' + (main.prov && main.prov.length ? '; grey shading = games played with a provisional rating' : '') + '.';
+  }
+  const loadBtn = '<button class="link" id="loadTraining">Load training file…</button>';
+  let rnote = '';
+  if (ov) rnote = 'The dashed line marks your first endgame session' + (ov.focusT ? ' (' + fdate(ov.focusT) + ')' : '') + '. ' + loadBtn;
+  else if (st.training) rnote = 'Training data is loaded for another user, so the training overlay is hidden. ' + loadBtn;
+  else rnote = 'Optional: ' + loadBtn + ' (chess-training-data.json) to see your training time next to your results.';
+  h += fig(title, sub, rnote, (w) => {
+    if (!main) return empty('No rated games with a rating history in this view.');
+    const t0 = Math.min(...rs.map((r) => r.pts[0][0])), t1 = Math.max(...rs.map((r) => r.pts[r.pts.length - 1][0]));
+    const labW = Math.min(Math.round(w * 0.26), 16 + Math.max(...rs.map((r) => (w < 520 && r.speed === 'correspondence' ? 8 : SP[r.speed].length))) * 6.6);
+    const series = rs.map((r, i) => ({ name: w < 520 && r.speed === 'correspondence' ? 'Corresp.' : SP[r.speed], pts: r.pts, cls: i === 0 ? 'a' : 'd', width: i === 0 ? 2.4 : 1.6, label: true, fmt: (v) => fint(v) }));
+    const marks = [];
+    if (main.peak[1] > main.cur[1]) marks.push({ t: main.peak[0], v: main.peak[1], label: 'Peak ' + fint(main.peak[1]) });
+    const shades = (main.prov || []).map((p) => ({ t0: p.t0, t1: p.t1, label: 'provisional rating' }));
+    return A.lineChart({ id: 'rating', w, h: 230, x: [t0, t1], series, marks, labW, shades, yFmt: (v) => fint(v), aria: plain(title) + '. ' + plain(sub),
+      vlines: ov && ov.focusT ? [{ t: ov.focusT, label: 'Endgame focus starts' }] : [] });
+  }, 'wide');
+  // training in its own small panel: the last 12 weeks (F-14)
+  if (ov) {
+    const mon = LD.mondayOf(Date.now()), weeks = []; for (let i = 11; i >= 0; i--) { const t = mon - i * 7 * DAY, f = ov.weeks.find((x) => x.t === t); weeks.push(f || { t, cats: {}, total: 0 }); }
+    const l4 = weeks.slice(-4), tot = LD.sum(l4.map((x) => x.total)), eg = LD.sum(l4.map((x) => x.cats.endgames || 0));
+    const tt = tot ? 'You logged ' + B(Math.floor(tot / 60) + ' h ' + Math.round(tot % 60) + ' min') + ' of training in the last 4 weeks, ' + Math.round(eg / tot * 100) + ' % of it endgames' : 'No training logged in the last 4 weeks';
+    const leg = '<span class="leg">' + ov.cats.map((c) => '<span><i class="lg c' + c.i + '"></i>' + c.name + '</span>').join('') + '</span>';
+    h += fig(tt, 'Minutes per week from your training log, by category, last 12 weeks (weeks start on Monday). ' + leg, 'Games played do not count as training time.', (w) => A.weekBars({ w, weeks, cats: ov.cats, tip: ov.tip, aria: plain(tt) }));
+  }
+  // R-17 quality + blunders (small multiples, own axes, no dual axis)
+  const q = S.quality, anN = S.analysed.length;
+  const lastR = q.rolling.length ? q.rolling[q.rolling.length - 1] : null;
+  const qt = !lastR ? 'Not enough analysed games for a quality trend' : Number.isFinite(q.lastLoss) && Number.isFinite(q.prevLoss) ? 'You now lose ' + B(f1(q.lastLoss) + ' %') + ' win chance per move, ' + (Math.abs(q.lastLoss - q.prevLoss) < 0.05 * q.prevLoss ? 'about unchanged at ' : q.lastLoss < q.prevLoss ? 'down from ' : 'up from ') + f1(q.prevLoss) + ' % in the 30 games before' : 'You lose ' + B(f1(lastR.loss) + ' %') + ' win chance per move on average';
+  h += '<div class="cols">';
+  h += fig(qt, 'Average win chance lost per own move, all moves (lower is better), rolling over ' + q.win + ' analysed games; grey dots are monthly averages. n = ' + fint(q.n) + ' analysed games.', anNote(S), (w) => {
+    if (!lastR) return empty(anN ? 'Need at least 10 analysed games with moves.' : NOAN);
+    return A.lineChart({ id: 'qual', w, h: 190, x: [q.rolling[0].t, lastR.t], yFmt: (v) => f1(v) + '%', aria: plain(qt), labW: 12,
+      series: [{ name: 'Win-chance loss per move', pts: q.rolling.map((r) => [r.t, r.loss]), cls: 'a', width: 2.2, dots: q.months.map((m) => [m.t, m.loss]), fmt: (v) => f1(v) + ' %', nAt: () => q.win }],
+      tipTitle: (t) => 'Rolling window ending ' + fdate(t) });
+  });
+  const bt = !lastR ? 'Not enough analysed games for a blunder trend' : Number.isFinite(q.lastBlun) && Number.isFinite(q.prevBlun) ? 'You blunder ' + B(f1(q.lastBlun)) + ' times per 100 moves, ' + (Math.abs(q.lastBlun - q.prevBlun) < 0.05 * q.prevBlun ? 'about unchanged at ' : q.lastBlun < q.prevBlun ? 'down from ' : 'up from ') + f1(q.prevBlun) + ' before' : 'You blunder ' + B(f1(lastR.blun100)) + ' times per 100 moves';
+  h += fig(bt, 'Lichess-labelled blunders per 100 of your own moves, rolling over ' + q.win + ' analysed games; grey dots are monthly values. n = ' + fint(q.n) + '.', anNote(S), (w) => {
+    if (!lastR) return empty(anN ? 'Need at least 10 analysed games with moves.' : NOAN);
+    return A.lineChart({ id: 'blun', w, h: 190, x: [q.rolling[0].t, lastR.t], yFmt: (v) => f1(v), aria: plain(bt), labW: 12,
+      series: [{ name: 'Blunders per 100 moves', pts: q.rolling.map((r) => [r.t, r.blun100]), cls: 'a', width: 2.2, dots: q.months.map((m) => [m.t, m.blun100]), fmt: (v) => f1(v), nAt: () => q.win }],
+      tipTitle: (t) => 'Rolling window ending ' + fdate(t) });
+  });
+  h += '</div>';
+  // R-18 score vs expected by month
+  const mo = S.monthly, last3 = mo.slice(-3), n3 = LD.sum(last3.map((m) => m.nElig)), v3 = n3 ? LD.sum(last3.map((m) => (Number.isFinite(m.sve) ? m.sve * m.nElig : 0))) / n3 : NaN;
+  const mt = Number.isFinite(v3) && n3 >= 10 ? (Math.abs(v3) < 0.5 ? 'Over the last 3 months your results matched what your rating predicts' : 'Over the last 3 months you scored ' + B(f1(Math.abs(v3)) + ' points') + (v3 >= 0 ? ' above' : ' below') + ' expectation') : 'Score vs expected by month';
+  h += fig(mt, 'Score minus expected score given both ratings, percentage points per month; whiskers show a 95 % interval; faint bars have fewer than 10 rated games. Games vs computer, unrated and provisional ratings excluded (n = ' + fint(LD.sum(mo.map((m) => m.nElig))) + ' games). Grey strip: games per month.', '', (w) => {
+    if (!mo.length) return empty('No games in view.');
+    const lastIdx = []; for (let i = mo.length - 1; i >= 0 && lastIdx.length < 3; i--) lastIdx.push(i);
+    const items = mo.map((m, i) => ({ label: fmonth(m.t), n: m.n, v: m.sve, lo: m.sve - m.se, hi: m.sve + m.se, tone: m.nElig < 10 ? 'f' : lastIdx.includes(i) ? 'a' : 'd',
+      tip: fmonth(m.t) + '\n' + m.n + ' games (' + m.nElig + ' rated vs humans)\nScore ' + pct(m.score) + '\nvs expected ' + sgn(m.sve) + ' points' + (Number.isFinite(m.se) ? ' ±' + f1(m.se) : '') }));
+    const band = Number.isFinite(v3) && n3 >= 10 && mo.length >= 3 ? { i0: mo.length - 3, i1: mo.length - 1, v: v3, label: 'Last 3 months ' + sgn(v3) } : null;
+    return A.colBars({ w, h: 230, items, band, aria: plain(mt) });
+  }, 'wide');
+  return section('s2', 'Am I getting better?', 'Development over time: rating, move quality from the Lichess analysis, and results compared with what your rating predicts.', h);
+}
+
+/* ==========================================================================
+   S3 phases
+   ========================================================================== */
+function secPhases(S, st) {
+  const P = S.phases, ok = P.filter((p) => p.unMoves >= 30), anN = S.analysed.length;
+  let h = '';
+  const sortedP = ok.slice().sort((a, b) => b.loss - a.loss), worst = sortedP[0], second = sortedP[1];
+  const clear = !!(worst && second && worst.loss >= 1.15 * second.loss);
+  const closeTwo = !clear && second && ok.length >= 2 && sortedP.length >= 3 ? (second.loss >= 1.15 * sortedP[2].loss ? [worst, second] : null) : null;
+  const t1 = !worst ? 'Not enough analysed moves per phase' : clear ? worst.phase + ' costs you the most: ' + B(f1(worst.loss) + ' %') + ' win chance per move in open positions' : closeTwo ? 'The ' + closeTwo[0].phase.toLowerCase() + ' and the ' + closeTwo[1].phase.toLowerCase() + ' cost you about the same: ' + B(f1(closeTwo[0].loss) + ' %') + ' and ' + B(f1(closeTwo[1].loss) + ' %') + ' per move in open positions' : 'Your phases cost about the same: ' + B(f1(worst.loss) + ' %') + ' per move at most in open positions';
+  const hot = (p) => (clear && p.phase === worst.phase) || (closeTwo && closeTwo.some((x) => x.phase === p.phase));
+  h += '<div class="cols">';
+  h += fig(t1, 'Average win chance lost per own move in undecided positions only (20 – 80 % win chance before the move), by phase; higher is worse. Share of moves already decided: ' + P.map((p) => p.phase.toLowerCase() + ' ' + f1(p.decShare) + ' %').join(', ') + '. n = analysed games with moves in the phase.', anNote(S), (w) => {
+    if (!anN) return empty(NOAN);
+    const rows = P.map((p) => ({ label: p.phase, n: p.games, v: p.loss, text: Number.isFinite(p.loss) ? f1(p.loss) + ' %' : 'n/a', tone: p.unMoves < 30 ? 'f' : hot(p) ? 'a' : 'd', emph: hot(p),
+      tip: p.phase + '\n' + p.games + ' games, ' + fint(p.moves) + ' own moves, ' + f1(p.decShare) + ' % already decided\nWin chance lost per move in open positions ' + f1(p.loss) + ' % (' + fint(p.unMoves) + ' moves)\nAll moves together ' + f1(p.lossAll) + ' %\nInaccuracies ' + f1(p.inacc100) + ', mistakes ' + f1(p.mist100) + ', blunders ' + f1(p.blun100) + ' per 100 moves' }));
+    return A.hbars({ w, rows, aria: plain(t1) });
+  });
+  const wmb = ok.length ? ok.slice().sort((a, b) => b.mb100 - a.mb100)[0] : null;
+  const t2 = !wmb ? 'Not enough analysed moves per phase' : 'Mistakes and blunders peak in the ' + wmb.phase.toLowerCase() + ': ' + B(f1(wmb.mb100)) + ' per 100 moves';
+  h += fig(t2, 'Mistakes plus blunders (Lichess labels) per 100 own moves, all moves, by phase. The figure in brackets is blunders alone.', anNote(S), (w) => {
+    if (!anN) return empty(NOAN);
+    const rows = P.map((p) => ({ label: p.phase, n: p.games, v: p.mb100, text: Number.isFinite(p.mb100) ? f1(p.mb100) + ' (' + f1(p.blun100) + ')' : 'n/a', tone: p.moves < 30 ? 'f' : wmb && p.phase === wmb.phase ? 'a' : 'd', emph: wmb && p.phase === wmb.phase,
+      tip: p.phase + '\n' + p.games + ' games, ' + fint(p.moves) + ' own moves\nMistakes+blunders per 100 moves ' + f1(p.mb100) + '\nBlunders ' + f1(p.blun100) }));
+    return A.hbars({ w, rows, aria: plain(t2) });
+  });
+  h += '</div>';
+  // R-21 phase trend
+  const PT = S.phaseTrend.filter((x) => x.loss.some(Number.isFinite));
+  const wi = clear ? LD.PHASES.indexOf(worst.phase) : (worst ? LD.PHASES.indexOf(worst.phase) : 0);
+  const wser = PT.filter((x) => Number.isFinite(x.loss[wi]));
+  const t3 = wser.length >= 2 && worst ? worst.phase + ' losses in open positions ' + (Math.abs(wser[wser.length - 1].loss[wi] - wser[0].loss[wi]) < 0.05 * wser[0].loss[wi] ? 'are about unchanged at ' : (wser[wser.length - 1].loss[wi] < wser[0].loss[wi] ? 'fell from ' + f1(wser[0].loss[wi]) + ' % to ' : 'rose from ' + f1(wser[0].loss[wi]) + ' % to ')) + B(f1(wser[wser.length - 1].loss[wi]) + ' %') + ' per move' : 'Phase quality over time needs more analysed games';
+  h += fig(t3, 'Win chance lost per own move in undecided positions by phase, rolling 3 months (months with fewer than 30 such moves in a phase are skipped).' + (clear ? ' The weakest phase is highlighted.' : ''), anNote(S), (w) => {
+    if (PT.length < 2) return empty(anN ? 'Not enough months with analysed games.' : NOAN);
+    const ov = trainingOverlay(st);
+    const series = LD.PHASES.map((nm, i) => ({ name: nm, cls: i === wi && clear ? 'a' : i % 2 ? 'i' : 'd', width: i === wi && clear ? 2.4 : 1.6, label: true, fmt: (v) => f1(v) + ' %',
+      pts: PT.map((x) => [x.t, x.loss[i]]).filter((p) => Number.isFinite(p[1])) })).filter((s) => s.pts.length);
+    const t0 = Math.min(...series.map((s) => s.pts[0][0])), t1 = Math.max(...series.map((s) => s.pts[s.pts.length - 1][0]));
+    series.sort((a, b) => (a.cls === 'a') - (b.cls === 'a')); // accent drawn last
+    return A.lineChart({ id: 'phaseTrend', w, h: 230, x: [t0, t1], series, labW: Math.min(Math.round(w * 0.26), 96), yFmt: (v) => f1(v) + '%', aria: plain(t3), vlines: ov && ov.focusT ? [{ t: ov.focusT, label: 'Endgame focus starts' }] : [] });
+  }, 'wide');
+  // R-22 path of a game
+  const PA = S.path;
+  const early = PA.points.find((p) => Number.isFinite(p.lost) && p.lost < 40);
+  const t4 = !PA.points[0].nLost ? 'The path of won and lost games' : early && early.key !== 'fin' ? 'Lost games are already at ' + B(f1(early.lost) + ' %') + ' win chance by the ' + early.label.toLowerCase() + ' (won games: ' + f1(early.won) + ' %)' : 'Lost games drift from ' + B(f1(PA.points[0].lost) + ' %') + ' at move 10 to ' + f1(PA.points[3].lost) + ' % at the end';
+  const ptab = (key, nm) => {
+    const rows = PA.table[key]; if (!rows || !LD.sum(rows.map((r) => r.n))) return '';
+    return '<div class="tablewrap" style="margin-top:10px"><table class="t"><thead><tr><th>Entering the ' + nm + '</th><th class="num">Games</th><th class="num">Score</th></tr></thead><tbody>' + rows.map((r) => '<tr' + (r.n < 5 ? ' class="small"' : '') + '><td>' + r.label + '</td><td class="num">' + r.n + '</td><td class="num">' + (r.n ? pct(r.score) : '–') + '</td></tr>').join('') + '</tbody></table></div>';
+  };
+  h += fig(t4, 'Average win chance (your side, per Lichess analysis) at four points of the game, for games you won and games you lost. n = analysed games ending in a win / loss.', anNote(S), (w) => {
+    if (!PA.points[0].nLost && !PA.points[0].nWon) return empty(NOAN);
+    const cats = PA.points.map((p, i) => ({ x: i, label: p.label.replace('Start of ', '').replace('End of game', 'End') }));
+    const mk = (key, name, cls) => ({ name, cls, width: cls === 'a' ? 2.4 : 1.8, label: true, fmt: (v) => f1(v) + ' %', pts: PA.points.map((p, i) => [i, p[key]]).filter((p) => Number.isFinite(p[1])), nAt: (x) => PA.points[Math.round(x)][key === 'lost' ? 'nLost' : 'nWon'] });
+    const svg = A.lineChart({ id: 'path', w, h: 220, x: [0, 3], y: [0, 100], yTicks: 4, xCats: cats, series: [mk('lost', 'Lost games', 'a'), mk('won', 'Won games', 'd')], labW: Math.min(Math.round(w * 0.26), 84), yFmt: (v) => v + '%', aria: plain(t4), tipTitle: (x) => PA.points[Math.round(x)].label });
+    return svg + '<div class="cols">' + ptab('mid', 'middlegame') + ptab('end', 'endgame') + '</div>';
+  }, 'wide');
+  // R-23 where losses are decided
+  const D = S.decisive, dl = D.lost, dt = D.thrown;
+  const topL = dl.byPhase.indexOf(Math.max(...dl.byPhase));
+  const t5 = D.lostGames < 5 ? 'Where losses are decided' : Math.max(...dl.byPhase) === 0 ? 'Most of your losses show no clear collapse' : 'Most of your losses (' + B(f1(dl.byPhase[topL] / D.lostGames * 100) + ' %') + ') are decided in the ' + LD.PHASES[topL].toLowerCase();
+  const decRows = (d, total) => d.byPhase.map((c, i) => ({ label: LD.PHASES[i], n: null, v: c, text: c + ' (' + (total ? f1(c / total * 100) : '0.0') + ' %)', tone: c === Math.max(...d.byPhase) && c > 0 ? 'a' : 'd', emph: c === Math.max(...d.byPhase) && c > 0, tip: LD.PHASES[i] + ': ' + c + ' of ' + total + ' games' })).concat(d.none ? [{ label: 'No clear collapse', v: d.none, text: String(d.none), tone: 'f', tip: d.none + ' games without a drop below 30 % that lasts to the end (for example lost on time or by resignation from a level position)' }] : []);
+  h += '<div class="cols">';
+  h += fig(t5, 'Lost games by the phase in which the decisive move fell: the first move after which your win chance stayed under 30 % until the end. n = ' + D.lostGames + ' analysed lost games.', anNote(S), (w) => (D.lostGames ? A.hbars({ w, rows: decRows(dl, D.lostGames), aria: plain(t5) }) : empty(anN ? 'No analysed lost games in view.' : NOAN)));
+  const topT = dt.byPhase.indexOf(Math.max(...dt.byPhase));
+  const t6 = D.thrownGames < 5 ? 'Where wins slip away' : 'Wins slip away mostly in the ' + B(LD.PHASES[topT].toLowerCase()) + ': ' + dt.byPhase[topT] + ' of ' + D.thrownGames + ' thrown games';
+  h += fig(t6, 'Games with a clear advantage (75 % win chance or more for two moves) that were not won, by the phase in which the advantage was given up. n = ' + D.thrownGames + '.', anNote(S), (w) => (D.thrownGames ? A.hbars({ w, rows: decRows(dt, D.thrownGames), aria: plain(t6) }) : empty(anN ? 'No thrown wins in view.' : NOAN)));
+  h += '</div>';
+  return section('s3', 'Where are games decided?', 'Opening, middlegame and endgame as defined by Lichess. Everything here uses the computer analysis, so only analysed games count.', h);
+}
+
+/* ==========================================================================
+   S4 openings
+   ========================================================================== */
+const fstat = (r) => r.n + ' games (W ' + r.w + ' D ' + r.d + ' L ' + r.l + ')\nScore ' + pct(r.score) + (Number.isFinite(r.exp) ? ' vs expected ' + pct(r.exp) : '') + (Number.isFinite(r.sve) ? '\nvs expected ' + sgn(r.sve) + ' points' + (Number.isFinite(r.se) ? ' ±' + f1(r.se) : '') + ' (n ' + r.nElig + ')' : '');
+function openingRows(S, op) { return (op.group === 'family' ? LD.openingTree(S.view, op.color) : LD.openingTable(S.view, op.color, op.group)).filter((r) => r.n >= op.min); }
+const opSelMode = (op) => op.selMode || op.group; // a drill-down can come from a variation row of the family tree
+const tid = (r) => r.mode + '|' + r.key; // id of a tree row in st.op.open
+function opOpenable(rows) { const ids = []; for (const f of rows) if (f.children && f.children.length) { ids.push(tid(f)); for (const l of f.children) if (l.children.length) ids.push(tid(l)); } return ids; }
+A.opOpenable = opOpenable; A.openingRows = openingRows;
+function secOpenings(S, st) {
+  const op = st.op;
+  let h = '<div class="ctl"><span class="seg" role="group" aria-label="Colour"><button data-op="color:white" aria-pressed="' + (op.color === 'white') + '">As White</button><button data-op="color:black" aria-pressed="' + (op.color === 'black') + '">As Black</button></span>'
+    + '<span class="seg" role="group" aria-label="Group by"><button data-op="group:family" aria-pressed="' + (op.group === 'family') + '">Opening family</button><button data-op="group:variation" aria-pressed="' + (op.group === 'variation') + '">Full variation</button><button data-op="group:eco" aria-pressed="' + (op.group === 'eco') + '">ECO code</button></span>'
+    + '<label>Minimum games <input type="range" id="opMin" min="3" max="50" value="' + op.min + '" aria-label="Minimum games per opening"> <b id="opMinV">' + op.min + '</b></label></div><div id="opBody">' + openingBody(S, st) + '</div>';
+  return section('s4', 'Which openings work for me?', 'Score vs expected compares your result with what the rating difference predicts, so a tough opening played against strong opponents is not unfairly punished.', h);
+}
+A.openingBody = openingBody;
+function openingBody(S, st) {
+  const op = st.op, rows = openingRows(S, op), colN = colName(op.color);
+  let h = '';
+  const cr = rows.filter((r) => Number.isFinite(r.sve)).sort((a, b) => b.sve - a.sve);
+  const rel = (r) => r.nElig >= op.min && Number.isFinite(r.se) && Math.abs(r.sve) > r.se;
+  const best = cr.find((r) => r.sve > 0 && rel(r)), worst = cr.slice().reverse().find((r) => r.sve < 0 && rel(r));
+  const t1 = !cr.length ? 'No ' + colN + ' opening has ' + op.min + '+ games vs humans yet' : worst ? 'As ' + colN + ' your weakest opening is the ' + esc(worst.key) + ': ' + B(f1(-worst.sve) + ' points') + ' below expectation' : best ? 'As ' + colN + ' your best opening is the ' + esc(best.key) + ': ' + B(f1(best.sve) + ' points') + ' above expectation' : 'As ' + colN + ' no opening stands out: all are within the noise';
+  const shown = cr.length > 16 ? cr.slice(0, 8).concat(cr.slice(-8)) : cr;
+  h += '<div class="cols">';
+  h += fig(t1, 'Score vs expected in percentage points, ' + colN + ', ' + (op.group === 'family' ? 'by opening family' : op.group === 'eco' ? 'by ECO code' : 'by full variation') + ', openings with ' + op.min + '+ games; whiskers are 95 % intervals (an arrow marks a whisker that runs off the scale)' + (cr.length > 16 ? '; the 8 best and 8 worst of ' + cr.length + ' shown' : '') + '. Click a bar for its games.', 'Best and worst reliable openings are coloured (interval does not cross zero); faint bars have fewer than ' + op.min + ' games vs humans.', (w) => {
+    if (!shown.length) return empty('Lower the minimum games slider or widen the filters.');
+    const rws = shown.map((r) => ({ label: r.key, n: r.n, v: r.sve, lo: r.sve - r.se, hi: r.sve + r.se, key: r.key, sel: op.sel === r.key && opSelMode(op) === op.group, text: sgn(r.sve), emph: r === best || r === worst, tone: r.nElig < op.min ? 'f' : r === worst ? 'bad' : r === best ? 'good' : 'd', tip: r.key + '\n' + fstat(r) }));
+    return '<div id="opChart">' + A.hbars({ w, rows: rws, hint: ['below expectation', 'above expectation'], clip: true, valueCol: true, aria: plain(t1) }) + '</div>';
+  });
+  // R-27 opponent strength
+  const base = op.sel ? S.view.filter((g) => g.color === op.color && LD.groupKey(g, opSelMode(op)) === op.sel) : S.view.filter((g) => g.color === op.color);
+  const bands = LD.strengthBands(base), usable = bands.filter((b) => b.n >= 10 && Number.isFinite(b.sve));
+  const big = usable.length ? usable.slice().sort((a, b) => Math.abs(b.sve) - Math.abs(a.sve))[0] : null;
+  const t2 = big ? 'Against ' + big.k + '-rated opponents you score ' + B(f1(big.score) + ' %') + ' where ' + f1(big.exp) + ' % is expected' : 'Results by opponent strength need more games';
+  h += fig(t2, (op.sel ? esc(op.sel) + ' as ' + colN : 'All openings as ' + colN) + ': score (colour) against the expected score (faint) for opponents rated lower, similar or higher than you (50-point bands). n = rated games vs humans.', '', (w) => {
+    if (!bands.some((b) => b.n)) return empty('No rated games against humans for this selection.');
+    const rws = []; bands.forEach((b) => {
+      const small = b.n < 10, isBig = big && b.k === big.k;
+      rws.push({ label: b.label.split(' (')[0], n: b.n, v: b.score, tone: small ? 'f' : isBig ? 'a' : 'd', text: Number.isFinite(b.score) ? f1(b.score) + ' % scored' : 'n/a', emph: isBig, tip: b.label + '\nScore ' + pct(b.score) + ', expected ' + pct(b.exp) + '\nDifference ' + sgn(b.sve) + ' points (n ' + b.n + ')' });
+      rws.push({ label: 'expected', v: b.exp, tone: 'f', text: Number.isFinite(b.exp) ? f1(b.exp) + ' %' : '', tip: 'Expected score from the rating difference: ' + pct(b.exp) });
+    });
+    return A.hbars({ w, rows: rws, max: 100, rowH: 22, aria: plain(t2) });
+  });
+  h += '</div>';
+  // R-26 table
+  const sk = op.sort.k, dir = op.sort.dir;
+  const cols = [['key', 'Opening', 0], ['n', 'Games', 1], ['wdl', 'W / D / L', 0, 'n'], ['score', 'Score', 1], ['avgOpp', 'Avg opp.', 1], ['exp', 'Expected', 1], ['sve', 'vs expected', 1], ['perf', 'Perf. rating', 1], ['wcOpen', 'Win % leaving book', 1], ['openLoss', 'Opening loss/move', 1], ['trend', 'Trend', 0, 'tr']];
+  const cmp = (a, b) => { const k = cols.find((c) => c[0] === sk)[3] || sk; let x = k === 'tr' ? (a.trend ? a.trend.delta : NaN) : a[k], y = k === 'tr' ? (b.trend ? b.trend.delta : NaN) : b[k]; if (k === 'key') return dir * String(x).localeCompare(String(y)) * -1; const nx = !Number.isFinite(x), ny = !Number.isFinite(y); if (nx && ny) return 0; if (nx) return 1; if (ny) return -1; return (y - x) * dir; };
+  const sorted = rows.slice().sort(cmp);
+  const tshow = sorted.slice(0, 40), tree = op.group === 'family';
+  // family tree (opening family view): a toggle opens the variations, and in them the sub-variations, with the same columns
+  const openable = tree ? opOpenable(tshow) : [];
+  const allOpen = openable.length && openable.every((id) => op.open.has(id));
+  const trow = (r, lvl) => {
+    const kids = tree && r.children && r.children.length, open = kids && op.open.has(tid(r));
+    const lvlN = lvl === 1 ? 'variation' : 'sub-variation';
+    const name = r.other ? fint(r.n) + ' more ' + lvlN + 's, 1 game each' : !lvl ? r.key : r.placeholder ? 'No ' + lvlN + ' named' : r.label;
+    const tip = r.other ? r.games.slice(0, 15).map((g) => g.opening.name).join('\n') + (r.games.length > 15 ? '\n…' : '') : lvl ? r.key : '';
+    const tog = !tree ? '' : kids ? '<button class="tog" data-tog="' + esc(tid(r)) + '" aria-expanded="' + open + '" aria-label="' + (open ? 'Hide' : 'Show') + ' the ' + (lvl ? 'sub-variations' : 'variations') + ' of ' + esc(r.key) + '">' + (open ? '▾' : '▸') + '</button>' : '<span class="tog" aria-hidden="true"></span>';
+    const sel = !r.other && op.sel === r.key && opSelMode(op) === (r.mode || op.group);
+    let s = '<tr class="' + (r.other ? 'other' : 'click') + (sel ? ' sel' : '') + (r.nElig < op.min ? ' small' : '') + (lvl ? ' lvl' + lvl : '') + '"' + (r.other ? '' : ' data-key="' + esc(r.key) + '" data-mode="' + (r.mode || op.group) + '" tabindex="0"') + (tip ? ' title="' + esc(tip) + '"' : '') + '><td>' + tog + esc(trunc(name, 44 - 3 * lvl)) + '</td><td class="num">' + r.n + '</td><td><span class="wdl" title="W ' + r.w + ' D ' + r.d + ' L ' + r.l + '"><i class="w" style="width:' + r.w / r.n * 100 + '%"></i><i class="d" style="width:' + r.d / r.n * 100 + '%"></i><i class="l" style="width:' + r.l / r.n * 100 + '%"></i></span></td><td class="num">' + f1(r.score) + ' %</td><td class="num">' + (Number.isFinite(r.avgOpp) ? fint(r.avgOpp) : '–') + '</td><td class="num">' + (Number.isFinite(r.exp) ? f1(r.exp) + ' %' : '–') + '</td><td class="num"><b>' + (Number.isFinite(r.sve) ? sgn(r.sve) : '–') + '</b></td><td class="num">' + (Number.isFinite(r.perf) ? fint(r.perf) : '–') + '</td><td class="num" title="n ' + r.nWcOpen + '">' + (Number.isFinite(r.wcOpen) ? f1(r.wcOpen) + ' %' : '–') + '</td><td class="num" title="n ' + r.nAn + ' games, ' + r.openMoves + ' moves">' + (Number.isFinite(r.openLoss) ? f1(r.openLoss) + ' %' : '–') + '</td><td>' + (r.trend ? '<span class="arrow ' + r.trend.arrow + '" title="Last 20 games vs before: ' + sgn(r.trend.delta) + ' points">' + (r.trend.arrow === 'up' ? '▲ better' : r.trend.arrow === 'down' ? '▼ worse' : '■ same') + '</span>' : '<span class="muted">–</span>') + '</td></tr>';
+    if (open) s += r.children.slice().sort((a, b) => (a.other ? 1 : 0) - (b.other ? 1 : 0) || cmp(a, b)).map((c) => trow(c, lvl + 1)).join('');
+    return s;
+  };
+  h += '<figure class="chart"><h3>' + (rows.length ? fint(rows.length) + ' ' + colN + ' ' + plural(rows.length, 'opening') + ' with ' + op.min + '+ games' : 'No openings to list') + (openable.length ? ' <button class="link" data-togall="' + (allOpen ? 'close' : 'open') + '">' + (allOpen ? 'Collapse all' : 'Show all variations') + '</button>' : '') + '</h3><p class="subtitle">' + (tree ? 'Click ▸ to see the variations of an opening (and ▸ again for the sub-variations), with the same columns; variations with one game each are pooled. ' : '') + 'Click a row to drill down, click a column to sort. Rows are greyed when fewer than ' + op.min + ' games are against rated humans. Win % leaving book and opening loss use analysed games only (n in the tooltip).' + (rows.length > 40 ? ' First 40 of ' + rows.length + ' rows.' : '') + '</p><div class="tablewrap"><table class="t' + (tree ? ' tree' : '') + '"><thead><tr>'
+    + cols.map((c) => '<th class="' + (c[2] ? 'num' : '') + '"><button data-sort="' + c[0] + '" aria-label="Sort by ' + c[1] + '">' + (c[0] === 'key' && tree ? 'Opening / variation' : c[1]) + (sk === c[0] ? (dir > 0 ? ' ▼' : ' ▲') : '') + '</button></th>').join('') + '</tr></thead><tbody>'
+    + tshow.map((r) => trow(r, 0)).join('')
+    + '</tbody></table></div></figure>';
+  // R-28 drill down
+  if (op.sel) {
+    const gs = S.view.filter((g) => g.color === op.color && LD.groupKey(g, opSelMode(op)) === op.sel);
+    const vars = LD.openingTable(gs, op.color, 'variation').sort((a, b) => b.n - a.n).slice(0, 8);
+    const recent = gs.slice().sort((a, b) => b.t - a.t).slice(0, 5);
+    const worstG = gs.filter((g) => g.result === 0).sort((a, b) => (a.oppRating - a.myRating) - (b.oppRating - b.myRating)).slice(0, 5);
+    const li = (g) => '<li>' + fdate(g.t) + ' &nbsp;<span class="res-' + resCls(g.result) + '">' + resTxt(g.result) + '</span> vs ' + esc(g.oppName) + ' (' + (g.oppRating || '?') + ') &nbsp;' + glink(g, g.opening ? g.opening.ply : 0, 'open on Lichess') + '</li>';
+    h += '<figure class="chart"><h3>' + esc(op.sel) + ' as ' + colN + ': ' + gs.length + ' games <button class="link" data-op="sel:">close</button></h3><p class="subtitle">Variations (full name), then your most recent games and your worst results (losses against the lowest-rated opponents first).</p><div class="cols"><div class="tablewrap"><table class="t"><thead><tr><th>Variation</th><th class="num">Games</th><th class="num">Score</th><th class="num">vs exp.</th></tr></thead><tbody>'
+      + vars.map((r) => '<tr' + (r.n < 5 ? ' class="small"' : '') + '><td>' + esc(trunc(r.key, 48)) + '</td><td class="num">' + r.n + '</td><td class="num">' + f1(r.score) + ' %</td><td class="num">' + (Number.isFinite(r.sve) ? sgn(r.sve) : '–') + '</td></tr>').join('') + '</tbody></table></div><div><b style="font-size:13px">Most recent</b><ul class="gl" style="list-style:none;padding:0;font-size:13px">' + recent.map(li).join('') + '</ul><b style="font-size:13px">Worst results</b><ul class="gl" style="list-style:none;padding:0;font-size:13px">' + (worstG.length ? worstG.map(li).join('') : '<li class="muted">No losses.</li>') + '</ul></div></div></figure>';
+  }
+  return h;
+}
+
+/* ==========================================================================
+   S5 mistake patterns
+   ========================================================================== */
+function secPatterns(S, st) {
+  const anN = S.analysed.length; let h = '';
+  const C = S.conv, recentConv = S.convTrend.filter((x) => Number.isFinite(x.conv)).slice(-1)[0];
+  const ct = C.advN < 5 ? 'Converting winning positions' : 'You win ' + B(f1(C.conv) + ' %') + ' of games in which you were clearly winning (all games in view)' + (recentConv ? '; in the last 3 months ' + B(f1(recentConv.conv) + ' %') : '');
+  h += '<div class="cols">';
+  h += fig(ct, 'Share of games won after reaching a clear advantage (75 % win chance or more for two of your moves), and share saved (drawn or won) after being clearly worse (25 % or less), rolling 3 months. Whole view: ' + fint(C.advWon) + ' of ' + fint(C.advN) + ' converted, ' + fint(C.saved) + ' of ' + fint(C.badN) + ' saved.', anNote(S), (w) => {
+    const pts = (k) => S.convTrend.map((x) => [x.t, x[k]]).filter((p) => Number.isFinite(p[1]));
+    const a = pts('conv'), b = pts('resil'); if (a.length < 2 && b.length < 2) return empty(anN ? 'Not enough games with a clear advantage per month yet (need 5 in 3 months).' : NOAN);
+    const all = a.concat(b), t0 = Math.min(...all.map((p) => p[0])), t1 = Math.max(...all.map((p) => p[0]));
+    return A.lineChart({ id: 'conv', w, h: 210, x: [t0, t1], y: [0, 100], yFmt: (v) => v + '%', labW: Math.min(Math.round(w * 0.28), 104), aria: plain(ct), series: [{ name: 'Converted, 3 mo', pts: a, cls: 'a', width: 2.4, label: a.length > 0, fmt: (v) => f1(v) + ' %' }, { name: 'Saved, 3 mo', pts: b, cls: 'd', width: 1.8, label: b.length > 0, fmt: (v) => f1(v) + ' %' }].filter((s) => s.pts.length) });
+  });
+  const thrown = S.analysed.filter((g) => g.d.adv && g.result < 1).sort((a, b) => a.result - b.result || b.t - a.t).slice(0, 5);
+  h += '<figure class="chart"><h3>' + (thrown.length ? 'The ' + thrown.length + ' most recent lost or drawn winning positions' : 'No thrown games') + '</h3><p class="subtitle">Games with a clear advantage that you lost (first) or drew, newest first. n = ' + fint(C.thrown) + ' thrown games in view.</p><ul style="list-style:none;padding:0;font-size:13.5px;margin:0">' + (thrown.length ? thrown.map((g) => '<li style="padding:3px 0">' + fdate(g.t) + ' &nbsp;<span class="res-' + resCls(g.result) + '">' + resTxt(g.result) + '</span> vs ' + esc(g.oppName) + ' &nbsp;' + (g.d.thrown ? '<span class="muted">slipped at move ' + Math.ceil(g.d.thrown.ply / 2) + '</span> &nbsp;' : '') + glink(g, g.d.thrown ? g.d.thrown.ply : g.plies, 'see where it slipped') + '</li>').join('') : '<li class="muted">None in this view.</li>') + '</ul><p class="note">' + anNote(S) + '</p></figure>';
+  h += '</div><div class="cols">';
+  // R-30 situation
+  const sit = S.situations, sl = ['Clearly ahead (70 %+)', 'Roughly level', 'Clearly behind (30 %-)'], sn = ['clearly ahead', 'roughly level', 'clearly behind'];
+  const mx = leader(sit.map((x) => x.b100), sit.map((x) => x.n), 100, 1.3);
+  const sv = sit.filter((x) => x.n >= 100).map((x) => x.b100);
+  const t1 = mx < 0 ? (sv.length >= 2 ? 'No single game situation stands out for blunders: ' + sit.map((x, i) => ['ahead', 'level', 'behind'][i] + ' ' + f1(x.b100)).join(', ') + ' per 100 moves' : 'Blunders by game situation') : 'You blunder most when ' + sn[mx] + ': ' + B(f1(sit[mx].b100)) + ' per 100 moves';
+  h += fig(t1, 'Blunders per 100 own moves, by your win chance before the move. n = own moves in that situation. When clearly behind there is less left to lose, so compare with care.', anNote(S), (w) => (!anN ? empty(NOAN) : A.hbars({ w, aria: plain(t1), rows: sit.map((x, i) => ({ label: sl[i], n: x.n, v: x.b100, text: Number.isFinite(x.b100) ? f1(x.b100) : 'n/a', tone: x.n < 100 ? 'f' : i === mx ? 'a' : 'd', emph: i === mx, tip: sl[i] + '\n' + fint(x.n) + ' moves\n' + x.b + ' blunders (' + f1(x.b100) + ' per 100)\nMistakes + blunders ' + f1(x.mb100) + ' per 100' })) })));
+  // R-31 clock
+  const R = S.clock.rem, haveClk = R.some((x) => x.n >= 40);
+  const clockRule = S.insights.all.some((x) => x.id === 'clock');
+  const rv = R.filter((x) => x.n >= 100).map((x) => x.b100);
+  const t2 = !haveClk ? 'Blunders and the clock' : clockRule ? 'Blunders rise when time runs low: ' + B(f1(R[3].b100)) + ' per 100 moves with under 10 % of the clock left, ' + f1(R[0].b100) + ' with more than half left' : rv.length >= 2 ? 'The clock barely changes how often you blunder (' + f1(Math.min(...rv)) + ' to ' + f1(Math.max(...rv)) + ' per 100 moves)' : 'Blunders by time left';
+  h += fig(t2, 'Blunders per 100 own moves by share of your starting time (base + 40 moves of increment) left before the move. n = moves; only games with clock data (' + S.clock.nGames + ' analysed games).', anNote(S), (w) => (!haveClk ? empty(anN ? 'No analysed games with clock data.' : NOAN) : A.hbars({ w, aria: plain(t2), rows: R.map((x, i) => ({ label: x.label, n: x.n, v: x.b100, text: Number.isFinite(x.b100) ? f1(x.b100) : 'n/a', tone: x.n < 100 ? 'f' : clockRule && (i === 3 || i === 0) ? (i === 3 ? 'a' : 'd') : 'd', emph: clockRule && i === 3, tip: x.label + '\n' + fint(x.n) + ' moves, ' + x.b + ' blunders\nMistakes + blunders ' + f1(x.mb100) + ' per 100' })) })));
+  const T = S.clock.time, tr = T.length && T[0].b100 > 0 ? T[3].b100 / T[0].b100 : NaN;
+  const t3 = !T.length ? 'Blunders and thinking time' : tr >= 1.5 ? 'The longer you think about a move, the likelier it is a blunder: ' + B(f1(T[3].b100)) + ' per 100 in your slowest quarter, ' + f1(T[0].b100) + ' in your fastest' : 'Thinking time barely changes how often you blunder (' + f1(Math.min(...T.map((x) => x.b100))) + ' to ' + f1(Math.max(...T.map((x) => x.b100))) + ' per 100 moves)';
+  h += fig(t3, 'Blunders per 100 own moves by how long you spent, in quarters of your own move times (move 6 onwards, so book moves do not count). n = moves.', 'Long thinks happen in hard positions, so this shows how hard the position was as much as how you play it. It does not mean you should think less. ' + anNote(S), (w) => (!T.length ? empty(anN ? 'Not enough clock data.' : NOAN) : A.hbars({ w, aria: plain(t3), rows: T.map((x, i) => ({ label: ['Fastest quarter', 'Quick', 'Slow', 'Slowest quarter'][i], n: x.n, v: x.b100, text: f1(x.b100) + '  (' + (i === 0 ? 'under ' + f1(x.hi) : i === 3 ? 'over ' + f1(x.lo) : f1(x.lo) + '–' + f1(x.hi)) + ' s)', tone: tr >= 1.5 && i === 3 ? 'a' : 'd', emph: tr >= 1.5 && i === 3, tip: ['Fastest', 'Quick', 'Slow', 'Slowest'][i] + ' quarter of your moves\n' + fint(x.n) + ' moves, ' + x.b + ' blunders' })) })));
+  // R-32 move number
+  const MB = S.moveBands, mbl = ['Moves 1–10', 'Moves 11–20', 'Moves 21–30', 'Moves 31–40', 'Moves 41–50', 'Moves 51–60', 'Moves 61+'];
+  const okm = MB.map((x, i) => [x, i]).filter(([x]) => x.n >= 100), mxm = okm.length >= 3 ? okm.slice().sort((a, b) => b[0].b100 - a[0].b100)[0][1] : -1;
+  const others = okm.filter(([, i]) => i !== mxm).map(([x]) => x.b100), peakClear = mxm >= 0 && others.length && MB[mxm].b100 >= 1.3 * LD.mean(others);
+  const t4 = !peakClear ? 'Blunders by move number' : 'Blunders peak in ' + mbl[mxm].toLowerCase() + ': ' + B(f1(MB[mxm].b100)) + ' per 100 moves';
+  h += fig(t4, 'Blunders per 100 own moves played in each block of 10 moves. n = moves in the block.', anNote(S), (w) => (!anN ? empty(NOAN) : A.hbars({ w, rowH: 24, aria: plain(t4), rows: MB.map((x, i) => ({ label: mbl[i], n: x.n, v: x.b100, text: Number.isFinite(x.b100) ? f1(x.b100) : 'n/a', tone: x.n < 100 ? 'f' : peakClear && i === mxm ? 'a' : 'd', emph: peakClear && i === mxm, tip: mbl[i] + '\n' + fint(x.n) + ' moves, ' + x.b + ' blunders' })) })));
+  // R-33 missed chances
+  const ms = S.missed, tot = S.phases.reduce((a, p) => a + p.moves, 0), base = tot ? S.phases.reduce((a, p) => a + (p.mist100 + p.blun100) * p.moves, 0) / tot : NaN;
+  const t5 = ms.opp < 20 ? 'Missed chances' : 'After an opponent mistake you slip back in ' + B(f1(ms.rate) + ' %') + ' of cases';
+  h += fig(t5, 'Share of your replies that are themselves a mistake or blunder, directly after an opponent mistake or blunder, against your normal rate over all moves. n = ' + fint(ms.opp) + ' opponent mistakes.', anNote(S), (w) => (ms.opp < 20 ? empty(anN ? 'Fewer than 20 opponent mistakes in view.' : NOAN) : A.hbars({ w, max: 100, aria: plain(t5), rows: [{ label: 'After opp. mistake', n: ms.opp, v: ms.rate, text: f1(ms.rate) + ' %', tone: 'a', emph: true, tip: fint(ms.back) + ' of ' + fint(ms.opp) + ' replies were a mistake or blunder' }, { label: 'All your moves', n: tot, v: base, text: f1(base) + ' %', tone: 'd', tip: 'Your overall share of mistakes and blunders per move' }] })));
+  // R-34 endings
+  const E = S.endings, fl = E.flagLostWinning.length;
+  const lostBy = E.rows.slice().sort((a, b) => b.l - a.l)[0], lostTot = Math.max(1, LD.sum(E.rows.map((r) => r.l)));
+  const t6 = fl >= 1 ? B(fl) + ' of your ' + fint(E.nAnalysedLost) + ' analysed time losses came from a winning position' : lostBy && lostBy.l ? 'Most of your losses (' + B(f1(lostBy.l / lostTot * 100) + ' %') + ') end by ' + lostBy.kind.toLowerCase() : 'How your games end';
+  h += fig(t6, 'Results by how the game ended: wins, draws and losses as counts. "Time (flag)" = a clock ran out; "Left the game" = a player left and the game was claimed. Red = lost on time from a winning position (70 % win chance or more at the end, analysed games only). n = games.', fl ? 'Winning positions lost on time: ' + E.flagLostWinning.slice(0, 4).map((g) => glink(g, g.plies, fdate(g.t) + ' vs ' + esc(g.oppName))).join(' · ') + (fl > 4 ? ' …' : '') : '', (w) => (!E.rows.length ? empty('No games.') : A.stackBars({ w, aria: plain(t6), rows: E.rows.map((r) => ({ label: r.kind, n: r.n, w: r.w, d: r.d, l: r.l, lossWin: r.lossWin, tip: r.kind + ': ' + r.n + ' games\nWon ' + r.w + ', drawn ' + r.d + ', lost ' + r.l + (r.lossWin ? '\nLost from a winning position: ' + r.lossWin : '') })) })));
+  h += '</div>';
+  return section('s5', 'Why do I lose points?', 'Patterns from the Lichess evaluations: converting advantages, blunders by situation, clock and move number, and how games end.', h);
+}
+
+/* ==========================================================================
+   S6 endgames (amended R-12 / R-35 / R-36)
+   ========================================================================== */
+function secEndgames(S, st) {
+  const E = S.endgameTypes, main = E.filter((r) => !r.isSub), anN = S.analysed.length, nEg = LD.sum(main.map((r) => r.n));
+  const ok = main.filter((r) => r.n && r.nAn >= LD.MIN_ANALYSED && r.unMoves >= 40 && Number.isFinite(r.loss));
+  let worst = null, othersAvg = NaN;
+  if (ok.length >= 2) { const s = ok.slice().sort((a, b) => b.loss - a.loss); worst = s[0]; const oth = s.slice(1); othersAvg = LD.sum(oth.map((r) => r.loss * r.unMoves)) / LD.sum(oth.map((r) => r.unMoves)); if (!(worst.loss >= 1.2 * othersAvg)) worst = null; }
+  const practice = LD.sum(main.map((r) => r.nPractice));
+  const fails = S.view.filter((g) => g.moves && !g.replayOk && g.variant === 'standard').length;
+  const note = anNote(S) + (practice ? ' Includes ' + practice + ' from-position endgame drills (counted from move 1).' : '') + (fails ? ' ' + fails + ' games could not be replayed and are left out.' : '');
+  let h = '<div class="cols">';
+  const lossRange = ok.length ? f1(Math.min(...ok.map((r) => r.loss))) + ' to ' + f1(Math.max(...ok.map((r) => r.loss))) : '';
+  const t1 = !nEg ? 'Endgames by type' : worst ? worst.type + ' endgames cost you the most: ' + B(f1(worst.loss) + ' %') + ' win chance per move in open positions' : ok.length >= 2 ? 'No endgame type stands out: ' + lossRange + ' % win chance lost per move in open positions' : 'Not enough analysed endgames per type yet';
+  h += fig(t1, 'Average win chance lost per own move in undecided positions (20 – 80 %) while the board is of that type. A game counts in every type it reaches and holds for at least 6 plies after Lichess starts the endgame. Faint = fewer than ' + LD.MIN_ANALYSED + ' analysed games.', note, (w) => {
+    if (!nEg) return empty('No games with an endgame in view.');
+    const rws = main.filter((r) => r.n).map((r) => ({ label: r.type, n: r.n, v: r.loss, text: Number.isFinite(r.loss) ? f1(r.loss) + ' %' : 'not analysed', tone: !(r.nAn >= LD.MIN_ANALYSED) ? 'f' : worst && r.type === worst.type ? 'a' : 'd', emph: worst && r.type === worst.type,
+      tip: r.type + ' endgames\n' + r.n + ' games reached it, ' + r.nAn + ' analysed (' + fint(r.unMoves) + ' moves in open positions)\nWin chance lost per move ' + pct(r.loss) + '\nWin chance on entry ' + pct(r.entry) + '\nScore ' + pct(r.score) + (Number.isFinite(r.sve) ? ', vs expected ' + sgn(r.sve) + ' points' : '') })).sort((a, b) => (Number.isFinite(b.v) ? b.v : -1) - (Number.isFinite(a.v) ? a.v : -1));
+    return A.hbars({ w, rows: rws, aria: plain(t1) });
+  });
+  // conversion by type, against the overall figure for endgames entered better
+  const EN = S.path.table.end, baseConv = EN[0].n >= 10 ? EN[0].score : NaN;
+  const withConv = main.filter((r) => r.nBetter >= 10 && Number.isFinite(r.conv)), wc = withConv.length ? withConv.slice().sort((a, b) => a.conv - b.conv)[0] : null;
+  const flagged = wc && Number.isFinite(baseConv) && wc.conv <= baseConv - 10 ? wc : null;
+  const t2 = flagged ? 'Entering a ' + flagged.type.toLowerCase() + ' endgame better (60 %+), you win only ' + B(f1(flagged.conv) + ' %') + ' of the time' : withConv.length >= 2 ? 'You win ' + B(f1(Math.min(...withConv.map((r) => r.conv))) + ' – ' + f1(Math.max(...withConv.map((r) => r.conv))) + ' %') + ' of endgames you enter better, whatever the type' : 'Converting endgames you enter better';
+  h += fig(t2, 'Share of games won when the endgame type was first reached with a win chance of 60 % or more. n = such games. Entered clearly worse (40 % or less) and saved: see the table.', anNote(S), (w) => {
+    const rws = main.filter((r) => r.n).map((r) => ({ label: r.type, n: r.nBetter, v: r.conv, text: Number.isFinite(r.conv) ? f1(r.conv) + ' %' : 'n/a', tone: r.nBetter < 10 ? 'f' : flagged && r.type === flagged.type ? 'a' : 'd', emph: flagged && r.type === flagged.type, tip: r.type + ': ' + r.nBetter + ' games entered at 60 % or more, ' + pct(r.conv) + ' won' }));
+    return rws.some((r) => r.n) ? A.hbars({ w, rows: rws, max: 100, aria: plain(t2) }) : empty(anN ? 'No analysed games that entered an endgame better.' : NOAN);
+  });
+  h += '</div>';
+  // table with entry win chance, conversion, save rate, loss; minor-piece sub-types indented
+  h += '<figure class="chart"><h3>Endgame types in detail</h3><p class="subtitle">Per type, from the ply it is first reached and held for 6 plies: games, average win chance on entry, share won when entered at 60 % or more, share drawn or won when entered at 40 % or less, and win chance lost per move in open positions. Greyed rows have fewer than ' + LD.MIN_ANALYSED + ' analysed games.</p><div class="tablewrap"><table class="t"><thead><tr><th>Type</th><th class="num">Games</th><th class="num">Analysed</th><th class="num">Win % on entry</th><th class="num">Won if entered 60 %+</th><th class="num">Saved if entered 40 %-</th><th class="num">Loss per move</th></tr></thead><tbody>'
+    + E.filter((r) => r.n).map((r) => '<tr' + (r.nAn < LD.MIN_ANALYSED ? ' class="small"' : '') + '><td' + (r.isSub ? ' style="padding-left:22px"' : '') + '>' + esc(r.type) + '</td><td class="num">' + fint(r.n) + (r.nPractice ? ' <span class="muted" title="from-position drills">(' + r.nPractice + ' drills)</span>' : '') + '</td><td class="num">' + fint(r.nAn) + '</td><td class="num">' + (Number.isFinite(r.entry) ? f1(r.entry) + ' %' : '–') + '</td><td class="num">' + (r.nBetter ? f1(r.conv) + ' % <span class="muted">(n ' + r.nBetter + ')</span>' : '–') + '</td><td class="num">' + (r.nWorse ? f1(r.save) + ' % <span class="muted">(n ' + r.nWorse + ')</span>' : '–') + '</td><td class="num">' + (Number.isFinite(r.loss) ? f1(r.loss) + ' %' : '–') + '</td></tr>').join('')
+    + '</tbody></table></div><p class="note">' + note + '</p></figure>';
+  // R-36 trend with the training annotation, and the focus split (F-06)
+  const ET = S.endgameTrend, ov = trainingOverlay(st), FS = ov && ov.focusT ? S.focus : null;
+  const shareP = ET.map((x) => [x.t, x.share]).filter((p) => Number.isFinite(p[1])), lossP = ET.map((x) => [x.t, x.loss]).filter((p) => Number.isFinite(p[1])), nOf = (t, k) => { const r = ET.find((x) => Math.abs(x.t - t) < 1000); return r ? r[k] : ''; };
+  const lastS = shareP.length ? shareP[shareP.length - 1][1] : NaN;
+  const t3 = shareP.length < 2 ? 'How often games reach an endgame' : B(f1(lastS) + ' %') + ' of your recent games reach an endgame';
+  const vl = ov && ov.focusT ? [{ t: ov.focusT, label: 'Endgame focus starts' }] : [];
+  h += '<div class="cols">';
+  h += fig(t3, 'Share of games in view with an endgame, rolling 3 months (months with fewer than 8 games skipped). n = games in the window.', '', (w) => (shareP.length < 2 ? empty('Not enough games per month.') : A.lineChart({ id: 'egShare', w, h: 190, x: [shareP[0][0], shareP[shareP.length - 1][0]], y: [0, 100], yFmt: (v) => v + '%', labW: 12, vlines: vl, aria: plain(t3),
+    series: [{ name: 'Games with an endgame', pts: shareP, cls: 'a', width: 2.2, fmt: (v) => f1(v) + ' %', nAt: (t) => nOf(t, 'nGames') }] })));
+  let t4, sub4;
+  if (FS) {
+    const a = FS.after, b = FS.before, dv = a.loss - b.loss;
+    sub4 = 'Win chance lost per own endgame move in open positions (20 – 80 %), rolling 3 months; lower is better. Games split at ' + fdate(FS.t) + ': ' + f1(a.loss) + ' % after (' + fint(a.games) + ' games, ' + fint(a.moves) + ' moves) vs ' + f1(b.loss) + ' % before (' + fint(b.games) + ' games, ' + fint(b.moves) + ' moves).';
+    t4 = !FS.enough ? 'Too early to tell whether your endgame focus is paying off: ' + B(fint(a.games)) + ' endgame games since ' + fdate(FS.t) + ' (30 needed)' : Math.abs(dv) < 0.5 ? 'Since your endgame focus began, your endgame losses are about unchanged: ' + B(f1(a.loss) + ' %') + ' per move vs ' + f1(b.loss) + ' % before' : 'Since your endgame focus began, endgame losses are ' + B(f1(a.loss) + ' %') + ' per move, ' + (dv < 0 ? 'down' : 'up') + ' from ' + f1(b.loss) + ' % before';
+  } else {
+    sub4 = 'Win chance lost per own endgame move in open positions (20 – 80 %), rolling 3 months (needs 5 analysed endgames and 30 such moves in the window). Lower is better.';
+    t4 = lossP.length < 2 ? 'Endgame quality over time' : 'Endgame win-chance loss is ' + B(f1(lossP[lossP.length - 1][1]) + ' %') + ' per move now, ' + (Math.abs(lossP[lossP.length - 1][1] - lossP[0][1]) < 0.3 ? 'about unchanged from ' : lossP[lossP.length - 1][1] < lossP[0][1] ? 'down from ' : 'up from ') + f1(lossP[0][1]) + ' %';
+  }
+  h += fig(t4, sub4, anNote(S), (w) => (lossP.length < 2 ? empty(anN ? 'Not enough analysed endgames per month.' : NOAN) : A.lineChart({ id: 'egLoss', w, h: 190, x: [lossP[0][0], lossP[lossP.length - 1][0]], yFmt: (v) => f1(v) + '%', labW: 12, vlines: vl, aria: plain(t4),
+    series: [{ name: 'Endgame loss per move', pts: lossP, cls: 'a', width: 2.2, fmt: (v) => f1(v) + ' %', nAt: (t) => nOf(t, 'nEnd') }] })));
+  h += '</div>';
+  return section('s6', 'Endgames: your current focus', 'Endgame types are the simplified endings a game reaches after Lichess says the endgame has begun, found by replaying every game move by move.', h);
+}
+
+/* ==========================================================================
+   S7 what to work on
+   ========================================================================== */
+function secFocus(S, st) {
+  const F = S.insights.focus; let h;
+  if (!F.length) h = empty('No reliable weakness stands out with the current filters. Widen the period or add time controls, or analyse more games on Lichess.');
+  else h = '<ol class="focus">' + F.map((f) => '<li><div><h3>' + esc(f.title) + '</h3><p class="ev">' + boldFirst(f.evidence) + ' <button class="link" data-go="' + f.section + '">see chart</button></p>'
+    + (f.examples && f.examples.length ? '<ul>' + f.examples.map((e) => '<li>' + fdate(e.t) + ' &nbsp;<span class="res-' + resCls(e.result) + '">' + resTxt(e.result) + '</span> vs ' + esc(e.opp) + ' &nbsp;<a href="https://lichess.org/' + e.id + '/' + e.color + '#' + e.ply + '" target="_blank" rel="noopener">move ' + Math.ceil(e.ply / 2) + '</a> <span class="muted">' + esc(e.label) + '</span></li>').join('') + '</ul>' : '<p class="muted" style="font-size:13px;margin:0">No example games found in this view.</p>') + '</div></li>').join('') + '</ol>';
+  return section('s7', 'What should I work on next?', 'Ranked by size of the gap, using only categories with enough games; one endgame item is always included when a rule applies. Example games open on Lichess at the move in question.', h);
+}
+
+A.sections = { secStory, secDev, secPhases, secOpenings, secPatterns, secEndgames, secFocus };
+})();
+
+/* ==========================================================================
+   App part 3: state, filters, IndexedDB cache, Lichess loading, events
+   ========================================================================== */
+(function () {
+'use strict';
+const LD = window.LD, A = window.LDApp;
+const { $, $$, esc, store, fint, f1, fdate } = A;
+const API = 'https://lichess.org/api/';
+const st = A.st = {
+  user: '', key: '', rec: null, profile: null, history: null, token: 0, ctl: null, loading: false, training: null, S: null,
+  filters: Object.assign({}, LD.DEFAULT_FILTERS), cap: 5000, msgs: {},
+  op: { color: 'white', group: 'family', min: 10, sel: null, selMode: null, open: new Set(), sort: { k: 'n', dir: 1 } },
+};
+const SPEED_CHIPS = [['bullet', 'Bullet'], ['blitz', 'Blitz'], ['rapid', 'Rapid'], ['classical', 'Classical'], ['correspondence', 'Correspondence']];
+const VARIANT_CHIPS = [['standard', 'Standard'], ['chess960', 'Chess960'], ['fromPosition', 'From position'], ['other', 'Other variants']];
+const sleep = (ms, signal) => new Promise((res, rej) => { const t = setTimeout(res, ms); if (signal) signal.addEventListener('abort', () => { clearTimeout(t); rej(new DOMException('Aborted', 'AbortError')); }, { once: true }); });
+
+/* ---------- banner messages ---------- */
+function msg(key, kind, html) { if (html == null) delete st.msgs[key]; else st.msgs[key] = { kind, html }; renderBanner(); }
+function renderBanner() { $('#banner').innerHTML = Object.values(st.msgs).map((m) => '<div class="' + m.kind + '">' + m.html + '</div>').join(''); }
+
+/* ---------- IndexedDB cache (one record per lower-cased username) ---------- */
+let dbp = null;
+function db() {
+  if (!dbp) dbp = new Promise((res, rej) => {
+    try { if (!window.indexedDB) return rej(new Error('IndexedDB unavailable')); const r = indexedDB.open('lichessDashboard', 1); r.onupgradeneeded = () => r.result.createObjectStore('users', { keyPath: 'key' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error('blocked')); } catch (e) { rej(e); }
+  });
+  return dbp;
+}
+const memCache = new Map(); // fallback when IndexedDB is not available (private mode)
+async function idb(mode, fn) { try { const d = await db(); return await new Promise((res, rej) => { const tx = d.transaction('users', mode), r = fn(tx.objectStore('users')); tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); }); } catch (e) { return undefined; } }
+async function cacheGet(key) { const r = await idb('readonly', (s) => s.get(key)); return r === undefined ? memCache.get(key) || null : r || null; }
+async function cachePut(rec) { memCache.set(rec.key, rec); await idb('readwrite', (s) => s.put(rec)); }
+async function cacheDel(key) { memCache.delete(key); await idb('readwrite', (s) => s.delete(key)); }
+
+/* ---------- filters ---------- */
+function loadFilters() {
+  const f = store.get('ld.filters', null);
+  if (f && Array.isArray(f.speeds) && Array.isArray(f.variants)) st.filters = Object.assign({}, LD.DEFAULT_FILTERS, f);
+  const c = store.get('ld.cap', 5000); st.cap = c === 'all' ? Infinity : +c || 5000;
+  $('#cap').value = st.cap === Infinity ? 'all' : String(st.cap);
+}
+function buildFilters() {
+  const chip = (k, label) => '<button class="chip" type="button" data-f="' + k + '" aria-pressed="false">' + label + '</button>';
+  $('#filterbar').innerHTML = '<button class="btn" type="button" id="filterToggle" aria-expanded="false"></button><div class="frow">'
+    + '<div class="fgroup" role="group" aria-label="Time control"><span class="lab">Time control</span>' + SPEED_CHIPS.map((s) => chip('speed:' + s[0], s[1])).join('') + '</div>'
+    + '<div class="fgroup" role="group" aria-label="Rated"><span class="lab">Games</span>' + chip('rated', 'Rated only') + '</div>'
+    + '<div class="fgroup" role="group" aria-label="Colour"><span class="lab">Colour</span>' + chip('color:both', 'Both') + chip('color:white', 'White') + chip('color:black', 'Black') + '</div>'
+    + '<div class="fgroup"><label class="lab" for="period">Period</label><select id="period"><option value="all">All time</option><option value="12m">Last 12 months</option><option value="6m">Last 6 months</option><option value="3m">Last 3 months</option><option value="30d">Last 30 days</option><option value="custom">Custom dates</option></select>'
+    + '<span id="customDates" hidden><label class="srOnly" for="dFrom">From</label><input type="date" id="dFrom"> – <label class="srOnly" for="dTo">To</label><input type="date" id="dTo"></span></div>'
+    + '<div class="fgroup" role="group" aria-label="Variants"><span class="lab">Variants</span>' + VARIANT_CHIPS.map((s) => chip('variant:' + s[0], s[1])).join('') + '</div>'
+    + '<button class="btn small" type="button" id="resetFilters">Reset filters</button></div><div class="statusline" id="status" aria-live="polite"></div>';
+  syncFilters();
+}
+function syncFilters() {
+  const f = st.filters;
+  $$('[data-f]').forEach((b) => {
+    const [k, v] = b.getAttribute('data-f').split(':'); let on = false;
+    if (k === 'speed') on = f.speeds.includes(v); else if (k === 'rated') on = f.rated; else if (k === 'color') on = f.color === v; else if (k === 'variant') on = f.variants.includes(v);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  $('#period').value = f.period; $('#customDates').hidden = f.period !== 'custom'; $('#dFrom').value = f.from || ''; $('#dTo').value = f.to || '';
+  // phone button: says which filters are active while they are folded away
+  const names = (chips, on) => chips.filter((c) => on.includes(c[0])).map((c) => c[1]).join(', ') || 'none', open = document.body.classList.contains('showfilters'), t = $('#filterToggle');
+  t.textContent = (open ? '▾' : '▸') + ' Filters: ' + [names(SPEED_CHIPS, f.speeds), f.rated ? 'rated only' : 'rated + casual', f.color === 'both' ? '' : 'as ' + f.color, $('#period').selectedOptions[0].text, f.variants.join() === 'standard' ? '' : names(VARIANT_CHIPS, f.variants)].filter(Boolean).join(' · ');
+  t.setAttribute('aria-expanded', String(open));
+}
+function onFilterClick(b) {
+  const [k, v] = b.getAttribute('data-f').split(':'), f = st.filters, tog = (arr, x) => (arr.includes(x) ? arr.filter((y) => y !== x) : arr.concat([x]));
+  if (k === 'speed') f.speeds = tog(f.speeds, v); else if (k === 'rated') f.rated = !f.rated; else if (k === 'color') f.color = v; else if (k === 'variant') f.variants = tog(f.variants, v);
+  filtersChanged();
+}
+function syncOpColor() { if (st.filters.color !== 'both') st.op.color = st.filters.color; } // F-09: openings follow the global colour filter
+function filtersChanged() { store.set('ld.filters', st.filters); syncFilters(); syncOpColor(); recompute(); }
+
+/* ---------- data in view ---------- */
+function allGames() { if (!st.rec) return []; const g = st.rec.games; return st.cap === Infinity || g.length <= st.cap ? g : g.slice(0, st.cap); }
+function recompute() {
+  if (!st.rec || !st.rec.games.length) { st.S = null; renderContent(); updateStatus(); return; }
+  const ov = A.trainingOverlay(st);
+  st.S = LD.compute(allGames(), st.filters, { history: st.history, now: Date.now(), focusT: ov && ov.focusT ? ov.focusT : null });
+  renderContent(); updateStatus();
+}
+function renderContent() {
+  const c = $('#content'), S = st.S; A.resetJobs();
+  if (!st.rec) { c.innerHTML = st.loading ? '<p class="empty">Loading…</p>' : '<p class="empty">Enter a Lichess username above and press Load.</p>'; return; }
+  if (!st.rec.games.length) { c.innerHTML = st.loading ? '<p class="empty">Loading games…</p>' : '<p class="empty"><b>' + esc(st.rec.name || st.user) + '</b> has no games to show yet (Lichess returned none), so there is nothing to chart.</p>'; return; }
+  if (!S || !S.n) { c.innerHTML = '<p class="empty">No games match the current filters (' + fint(allGames().length) + ' games are in use for ' + esc(st.rec.name || st.user) + '). Try other time controls or a longer period, or <button class="link" data-act="reset">reset the filters</button>.</p>'; return; }
+  const s = A.sections;
+  c.innerHTML = '<nav class="jump" aria-label="Jump to a section"><span class="muted">Jump to</span>' + [['s1', 'Story'], ['s2', 'Development'], ['s3', 'Phases'], ['s4', 'Openings'], ['s5', 'Mistakes'], ['s6', 'Endgames'], ['s7', 'Next steps']].map((x) => '<button class="link" data-go="' + x[0] + '">' + x[1] + '</button>').join('') + '</nav>' + s.secStory(S, st) + s.secDev(S, st) + s.secPhases(S, st) + s.secOpenings(S, st) + s.secPatterns(S, st) + s.secEndgames(S, st) + s.secFocus(S, st);
+  A.runJobs(c);
+}
+function updateStatus() {
+  const S = st.S, el = $('#status'); if (!el) return;
+  if (!st.rec) { el.textContent = ''; return; }
+  const inUse = allGames().length, cached = st.rec.games.length, n = S ? S.n : 0, an = S ? S.analysed.length : 0;
+  let t = '<b>' + fint(n) + '</b> ' + A.plural(n, 'game') + ' in view' + (n ? ', <b>' + fint(an) + '</b> with analysis (' + f1(an / n * 100) + ' %), last game ' + fdate(S.lastT) : '') + ' · <b>' + fint(inUse) + '</b> games in use' + (inUse < cached ? ' (of ' + fint(cached) + ' cached; limit "Games to load")' : ' (all cached)');
+  if (st.rec.fetchedAt) t += ' · updated ' + new Date(st.rec.fetchedAt).toLocaleString();
+  el.innerHTML = t;
+}
+
+/* ---------- Lichess requests ---------- */
+async function getJSON(url, signal, what) {
+  for (let attempt = 0; ; attempt++) {
+    let res;
+    try { res = await fetch(url, { signal, headers: { Accept: 'application/json' } }); } catch (e) { if (e.name === 'AbortError') throw e; const er = new Error('network'); er.network = true; throw er; }
+    if (res.status === 429 && attempt < 2) { await countdown(65, signal, 'Lichess is rate-limiting requests'); continue; }
+    if (!res.ok) { const er = new Error('HTTP ' + res.status); er.status = res.status; throw er; }
+    return res.json();
+  }
+}
+async function countdown(sec, signal, why) {
+  for (let s = sec; s > 0; s--) { msg('load', 'warn', esc(why) + '. Waiting ' + s + ' s before trying again… <button class="btn small" data-act="cancel">Cancel</button>'); await sleep(1000, signal); }
+}
+async function streamNdjson(url, signal, onObj) {
+  let res;
+  for (let attempt = 0; ; attempt++) {
+    try { res = await fetch(url, { signal, headers: { Accept: 'application/x-ndjson' } }); } catch (e) { if (e.name === 'AbortError') throw e; const er = new Error('network'); er.network = true; throw er; }
+    if (res.status === 429 && attempt < 2) { await countdown(65, signal, 'Lichess is rate-limiting game downloads'); continue; }
+    break;
+  }
+  if (!res.ok) { const er = new Error('HTTP ' + res.status); er.status = res.status; throw er; }
+  const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '', count = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (line.trim()) { onObj(JSON.parse(line)); count++; } }
+    }
+  } catch (e) { if (e.name === 'AbortError') throw e; const er = new Error('network'); er.network = true; er.count = count; throw er; }
+  if (buf.trim()) { onObj(JSON.parse(buf)); count++; }
+  return count;
+}
+
+/* the user exists (profile or cache found): now remember it, show the canonical spelling and put it in the hash */
+function confirmUser(name) { $('#user').value = name; history.replaceState(null, '', '#user=' + encodeURIComponent(name)); store.set('ld.user', name); addRecent(name); }
+function abortLoad() { if (st.ctl) { st.ctl.abort(); st.ctl = null; } st.loading = false; }
+
+async function loadUser(name, opts) {
+  opts = opts || {};
+  name = (name || '').trim();
+  if (!name) { msg('err', 'err', 'Please type a Lichess username first.'); return; }
+  if (!/^[A-Za-z0-9_-]{2,30}$/.test(name)) { msg('err', 'err', '"' + esc(name) + '" is not a valid Lichess username (letters, digits, _ and - only).'); return; }
+  abortLoad(); st.msgs = {}; renderBanner();
+  const token = ++st.token;
+  st.user = name; st.key = name.toLowerCase(); st.rec = null; st.profile = null; st.history = null; st.S = null; st.op.sel = null; st.op.selMode = null; st.op.open.clear();
+  $('#user').value = name;
+  st.loading = true; renderContent(); updateStatus();
+  const rec = await cacheGet(st.key);
+  if (token !== st.token) return;
+  if (rec && rec.schema === 4 && Array.isArray(rec.games)) { rec.games.forEach(LD.upgradeGame); rec.schema = LD.SCHEMA; cachePut(rec); } // cheap migration, no re-download
+  if (rec && rec.schema === LD.SCHEMA && Array.isArray(rec.games)) {
+    rec.games.forEach(LD.derive); st.rec = rec; st.profile = rec.profile; st.history = rec.history; st.loading = false; confirmUser(rec.name || name); recompute(); truncNote();
+  } else if (rec) await cacheDel(st.key);
+  if (!st.rec || opts.refresh) await fetchUpdate(token);
+}
+
+async function fetchUpdate(token) {
+  const ctl = new AbortController(); st.ctl = ctl; st.loading = true;
+  const key = st.key, had = !!st.rec; let rec = st.rec;
+  const cap = st.cap, t0 = performance.now();
+  const stale = () => token !== st.token;
+  try {
+    msg('load', 'ok', 'Contacting Lichess… <button class="btn small" data-act="cancel">Cancel</button>');
+    let prof = null;
+    try { prof = await getJSON(API + 'user/' + encodeURIComponent(st.user), ctl.signal); }
+    catch (e) { if (e.status === 404) { if (stale()) return; if (!had) { st.rec = null; st.loading = false; if (parseHash().toLowerCase() === key) history.replaceState(null, '', location.pathname + location.search); msg('load', null, null); msg('err', 'err', 'No Lichess user called <b>' + esc(st.user) + '</b> was found. Check the spelling.'); renderContent(); updateStatus(); return; } } else throw e; }
+    if (stale()) return;
+    if (prof) confirmUser(prof.username);
+    if (prof && (prof.closed || prof.disabled)) msg('warn', 'warn', 'This Lichess account is closed; its games may no longer be available.');
+    if (prof && prof.tosViolation) msg('warn', 'warn', 'Lichess marked this account for a terms-of-service violation; its data may be incomplete.');
+    const uid = prof ? prof.id : key, total = prof && prof.count ? prof.count.all : 0;
+    if (!rec) rec = { key, schema: LD.SCHEMA, name: prof ? prof.username : st.user, games: [], newestT: 0, oldestT: 0, complete: false, cap, fetchedAt: 0, profile: null, history: null };
+    if (prof) { rec.profile = { id: prof.id, username: prof.username, perfs: prof.perfs, count: prof.count }; rec.name = prof.username; }
+    try { const hist = await getJSON(API + 'user/' + encodeURIComponent(uid) + '/rating-history', ctl.signal); if (Array.isArray(hist)) rec.history = hist; } catch (e) { if (e.name === 'AbortError') throw e; /* history is optional */ }
+    if (stale()) return;
+    st.profile = rec.profile; st.history = rec.history;
+    const base = API + 'games/user/' + encodeURIComponent(uid) + '?evals=true&opening=true&clocks=true&accuracy=true&division=true&lastFen=true&moves=true';
+    const phases = [];
+    if (rec.games.length) phases.push({ kind: 'newer', url: base + '&since=' + Math.min(rec.newestT + 1, Date.now() - 60 * 86400000) }); // newer games plus the last 60 days again (late analyses, finished correspondence games)
+    if (!rec.games.length || (!rec.complete && cap - rec.games.length >= Math.max(10, cap * 0.02))) phases.push({ kind: 'older', url: base + (rec.games.length ? '&until=' + (rec.oldestT - 1) : '') + (cap === Infinity ? '' : '&max=' + (cap - rec.games.length)) });
+    let loaded = 0, sinceSave = 0, lastRender = 0;
+    const progress = (expected) => {
+      const secs = (performance.now() - t0) / 1000, rate = loaded / Math.max(1, secs);
+      msg('load', 'ok', '<span>Loading games for <b>' + esc(rec.name) + '</b>: <b>' + fint(loaded) + '</b>' + (expected ? ' of about ' + fint(expected) : '') + ' (' + Math.round(rate) + ' games/s)</span>' + (expected ? '<progress max="' + expected + '" value="' + Math.min(loaded, expected) + '"></progress>' : '') + '<span class="muted">The first load of ~2,000 games takes roughly two minutes (Lichess serves about 20 games per second to anonymous clients). Later refreshes only fetch new games.</span><button class="btn small" data-act="cancel">Cancel</button>');
+    };
+    for (const ph of phases) {
+      const startLen = rec.games.length, buf = []; let raw = 0, newest = rec.newestT;
+      const expected = ph.kind === 'newer' ? Math.max(0, total - startLen) : Math.min(cap === Infinity ? total : cap, total) - startLen;
+      progress(ph.kind === 'older' ? expected : 0);
+      const onObj = (r) => {
+        raw++; const g = LD.parseGame(r, uid); loaded++;
+        if (g) { LD.derive(g); if (ph.kind === 'newer') buf.push(g); else { rec.games.push(g); if (!rec.newestT) rec.newestT = g.t; rec.oldestT = g.t; } }
+        if (ph.kind === 'older') {
+          const now = performance.now();
+          if (now - lastRender > 1500) { lastRender = now; progress(expected); if (!stale()) { st.rec = rec; recompute(); } }
+          if (++sinceSave >= 800) { sinceSave = 0; cachePut(rec); }
+        } else if (loaded % 100 === 0) progress(0);
+      };
+      let ended = false, err = null;
+      try { await streamNdjson(ph.url, ctl.signal, onObj); ended = true; } catch (e) { err = e; }
+      if (ph.kind === 'newer') {
+        if (ended) { const ids = new Set(buf.map((g) => g.id)); rec.games = buf.concat(rec.games.filter((g) => !ids.has(g.id))); } // replace by id
+      } else if (ended) rec.complete = cap === Infinity || raw < cap - startLen;
+      rec.fetchedAt = ended ? Date.now() : rec.fetchedAt; rec.cap = cap;
+      rec.games.sort((a, b) => b.t - a.t);
+      if (rec.games.length) { rec.newestT = rec.games[0].t; rec.oldestT = rec.games[rec.games.length - 1].t; }
+      await cachePut(rec);
+      if (err) throw err;
+    }
+    if (stale()) return;
+    st.rec = rec; st.loading = false; st.ctl = null; msg('load', null, null); msg('offline', null, null); recompute(); truncNote();
+  } catch (e) {
+    if (rec && rec.games.length) { rec.games.sort((a, b) => b.t - a.t); }
+    if (stale()) return;
+    st.loading = false; st.ctl = null;
+    if (rec && (rec.games.length || had)) st.rec = rec;
+    if (e.name === 'AbortError') msg('load', 'warn', 'Loading stopped. ' + (rec && rec.games.length ? fint(rec.games.length) + ' games are cached; press Refresh to continue.' : 'Nothing was loaded.'));
+    else if (e.network) msg('load', 'err', 'Could not reach Lichess (network problem or offline). ' + (rec && rec.games.length ? 'Showing the ' + fint(rec.games.length) + ' cached games' + (rec.fetchedAt ? ' from ' + esc(new Date(rec.fetchedAt).toLocaleString()) : '') + '. Press Refresh to try again.' : 'Check your connection and press Load again.'));
+    else if (e.status === 404) msg('load', 'err', 'Lichess does not know the user <b>' + esc(st.user) + '</b>.');
+    else if (e.status === 429) msg('load', 'err', 'Lichess is rate-limiting this browser. Wait a minute and press Refresh.');
+    else msg('load', 'err', 'Lichess answered with an error (' + esc(e.message) + '). ' + (rec && rec.games.length ? 'Showing cached data.' : 'Please try again later.'));
+    if (st.rec) recompute(); else { renderContent(); updateStatus(); }
+    truncNote();
+  }
+}
+function truncNote() { // F-02: say so whenever the games in use are fewer than the games on Lichess or in the cache
+  const r = st.rec; if (!r || !r.games.length) { msg('trunc', null, null); return; }
+  const inUse = allGames().length, cached = r.games.length, total = r.profile && r.profile.count ? r.profile.count.all : 0;
+  if (inUse < cached) msg('trunc', 'warn', 'Using only the latest <b>' + fint(inUse) + '</b> of <b>' + fint(cached) + '</b> cached games because of the limit under "Games to load"' + (total ? '; the account has about ' + fint(total) + ' games' : '') + '. All charts and takeaways cover only these games. Choose a higher limit to use more.');
+  else if (!r.complete) {
+    if (cached >= st.cap * 0.98) msg('trunc', 'warn', 'Showing the latest <b>' + fint(cached) + '</b>' + (total ? ' of about ' + fint(total) : '') + ' games: the limit "Games to load" was reached. Charts and takeaways cover only these games. Choose a higher limit (or "all") to load older ones.');
+    else msg('trunc', 'warn', 'Loading was interrupted: only <b>' + fint(cached) + '</b>' + (total ? ' of about ' + fint(total) : '') + ' games are cached, so the charts cover only the newest ones. <button class="btn small" data-act="resume">Resume loading</button>');
+  } else msg('trunc', null, null);
+}
+
+/* ---------- recent usernames ---------- */
+function addRecent(name) {
+  let l = store.get('ld.recent', []); l = [name].concat(l.filter((x) => x.toLowerCase() !== name.toLowerCase())).slice(0, 8); store.set('ld.recent', l); renderRecent();
+}
+function renderRecent() { $('#recentUsers').innerHTML = store.get('ld.recent', []).map((n) => '<option value="' + esc(n) + '">').join(''); }
+
+/* ---------- training data (optional overlay) ---------- */
+async function loadTraining() {
+  // On GitHub Pages there is no data file next to the page: the synced copy in localStorage is used (same origin as index.html).
+  if (location.protocol !== 'file:' && !/\.github\.io$/.test(location.hostname)) {
+    try { const r = await fetch('chess-training-data.json', { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j && Array.isArray(j.sessions)) { st.training = j; return; } } } catch (e) { /* no file next to the page */ }
+  }
+  const ls = store.get('chessTraining.v1', null);
+  if (ls && Array.isArray(ls.sessions)) st.training = ls;
+}
+
+/* ---------- events ---------- */
+function bind() {
+  $('#userForm').addEventListener('submit', (e) => { e.preventDefault(); loadUser($('#user').value); });
+  $('#refresh').addEventListener('click', () => { if (!st.user) return; if (!st.rec) loadUser(st.user); else { abortLoad(); const tk = ++st.token; fetchUpdate(tk); } });
+  $('#cap').addEventListener('change', () => {
+    const v = $('#cap').value; st.cap = v === 'all' ? Infinity : +v; store.set('ld.cap', v);
+    if (st.rec && !st.rec.complete && st.cap - st.rec.games.length >= Math.max(10, st.cap * 0.02) && !st.loading) { abortLoad(); fetchUpdate(++st.token); } else { recompute(); truncNote(); }
+  });
+  $('#clearCache').addEventListener('click', async () => {
+    if (!st.key || !confirm('Delete the cached games for ' + st.user + ' from this browser? You can load them again from Lichess.')) return;
+    abortLoad(); st.token++; await cacheDel(st.key); st.rec = null; st.S = null; st.msgs = {}; msg('load', 'ok', 'Cache cleared for ' + esc(st.user) + '. Press Load to fetch the games again.'); renderContent(); updateStatus();
+  });
+  $('#filterToggle').addEventListener('click', () => { document.body.classList.toggle('showfilters'); syncFilters(); });
+  $('#filterbar').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (b) onFilterClick(b); if (e.target.id === 'resetFilters') { st.filters = Object.assign({}, LD.DEFAULT_FILTERS); filtersChanged(); } });
+  $('#filterbar').addEventListener('change', (e) => {
+    if (e.target.id === 'period') { st.filters.period = e.target.value; filtersChanged(); }
+    else if (e.target.id === 'dFrom') { st.filters.from = e.target.value; filtersChanged(); } else if (e.target.id === 'dTo') { st.filters.to = e.target.value; filtersChanged(); }
+  });
+  $('#banner').addEventListener('click', (e) => { if (e.target.closest('[data-act=cancel]')) abortLoad(); else if (e.target.closest('[data-act=resume]') && st.user && !st.loading) { abortLoad(); fetchUpdate(++st.token); } });
+  const content = $('#content');
+  content.addEventListener('click', (e) => {
+    const go = e.target.closest('[data-go]'); if (go) { const t = document.getElementById(go.getAttribute('data-go')); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (e.target.closest('[data-act=reset]')) { st.filters = Object.assign({}, LD.DEFAULT_FILTERS); filtersChanged(); return; }
+    if (e.target.id === 'loadTraining') { $('#trainFile').click(); return; }
+    const tg = e.target.closest('[data-tog]'); if (tg) { const id = tg.getAttribute('data-tog'); if (st.op.open.has(id)) st.op.open.delete(id); else st.op.open.add(id); opUpdate(); return; }
+    const ta = e.target.closest('[data-togall]'); if (ta) { if (ta.getAttribute('data-togall') === 'close') st.op.open.clear(); else A.opOpenable(A.openingRows(st.S, st.op)).forEach((id) => st.op.open.add(id)); opUpdate(); return; }
+    const o = e.target.closest('[data-op]'); if (o) { const [k, v] = o.getAttribute('data-op').split(':'); if (k === 'sel') st.op.sel = v || null; else { st.op[k] = v; st.op.sel = null; } st.op.selMode = null; opUpdate(); return; }
+    const so = e.target.closest('[data-sort]'); if (so) { const k = so.getAttribute('data-sort'); if (st.op.sort.k === k) st.op.sort.dir *= -1; else st.op.sort = { k, dir: k === 'key' ? -1 : 1 }; opUpdate(); return; }
+    const row = e.target.closest('tr.click[data-key], #opChart .hit[data-key]'); if (row) selectOpening(row.getAttribute('data-key'), row.getAttribute('data-mode'));
+  });
+  content.addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; const row = e.target.closest('tr.click[data-key], #opChart .hit[data-key]'); if (row && e.target === row) { e.preventDefault(); selectOpening(row.getAttribute('data-key'), row.getAttribute('data-mode')); } });
+  content.addEventListener('input', (e) => { if (e.target.id === 'opMin') { st.op.min = +e.target.value; $('#opMinV').textContent = st.op.min; opUpdate(); } });
+  let rt = null, rw = window.innerWidth; // redraw on width changes only: phones fire resize when the address bar hides on scroll
+  window.addEventListener('resize', () => { if (window.innerWidth === rw) return; rw = window.innerWidth; clearTimeout(rt); rt = setTimeout(() => { if (st.S && st.S.n) A.runJobs($('#content')); }, 150); });
+  window.addEventListener('hashchange', () => { const u = parseHash(); if (u && u.toLowerCase() !== st.key) loadUser(u); });
+  const fi = document.createElement('input'); fi.type = 'file'; fi.accept = '.json,application/json'; fi.id = 'trainFile'; fi.hidden = true; document.body.appendChild(fi);
+  fi.addEventListener('change', () => { const f = fi.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { const j = JSON.parse(r.result); if (!j || !Array.isArray(j.sessions)) throw new Error('no sessions'); st.training = j; recompute(); } catch (er) { msg('train', 'warn', 'That file does not look like chess-training-data.json.'); setTimeout(() => msg('train', null, null), 6000); } fi.value = ''; }; r.readAsText(f); });
+}
+function selectOpening(k, mode) { // mode: grouping of the clicked row ('line' / 'variation' for rows inside the family tree)
+  mode = mode || st.op.group;
+  if (st.op.sel === k && (st.op.selMode || st.op.group) === mode) { st.op.sel = null; st.op.selMode = null; } else { st.op.sel = k; st.op.selMode = mode === st.op.group ? null : mode; }
+  opUpdate();
+}
+function opUpdate() {
+  $$('[data-op]').forEach((b) => { const [k, v] = b.getAttribute('data-op').split(':'); if (k !== 'sel') b.setAttribute('aria-pressed', String(st.op[k] === v)); });
+  const body = $('#opBody'); if (!body || !st.S) return;
+  let sel = null; const ae = document.activeElement; // F-10: keep keyboard focus on the same control after the body is re-rendered
+  const q = (v) => '"' + String(v).replace(/(["\\])/g, '\\$1') + '"';
+  if (ae && body.contains(ae)) { const d = ae.dataset || {}; sel = d.key != null ? (ae.tagName === 'TR' ? 'tr.click' : '.hit') + '[data-key=' + q(d.key) + ']' + (d.mode ? '[data-mode=' + q(d.mode) + ']' : '') : d.tog ? '[data-tog=' + q(d.tog) + ']' : d.togall ? '[data-togall]' : d.sort ? '[data-sort="' + d.sort + '"]' : d.op ? '[data-op="' + d.op + '"]' : null; }
+  body.innerHTML = A.openingBody(st.S, st); A.runJobs(body);
+  if (sel) { const n = body.querySelector(sel); if (n) n.focus({ preventScroll: true }); }
+}
+function parseHash() { const m = /[#&]user=([^&]+)/.exec(location.hash); return m ? decodeURIComponent(m[1]) : ''; }
+
+/* ---------- start ---------- */
+function init() {
+  loadFilters(); buildFilters(); syncOpColor(); bind(); renderRecent();
+  const training = loadTraining(), name = parseHash() || store.get('ld.user', '');
+  training.then(() => {
+    if (st.rec && st.rec.games.length) recompute();
+    // first visit: use the Lichess name from the training dashboard's settings (none is hard-coded: this page is public)
+    const own = st.training && st.training.settings && st.training.settings.lichessUser;
+    if (!name && !st.user && own) loadUser(own);
+  });
+  if (name) loadUser(name); else renderContent();
+}
+A.recompute = recompute;
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+window.addEventListener('unhandledrejection', (e) => console.error('Unhandled rejection', e.reason));
+})();
+
+</script>
+</body>
+</html>

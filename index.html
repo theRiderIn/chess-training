@@ -462,7 +462,7 @@ const SILMAN = [
 ];
 const STEP_BOOKS = (() => { const a = []; for (let i = 1; i <= 6; i++) for (const v of ['', ' Extra', ' Plus']) a.push(`Step ${i}${v}`); return a; })();
 const STORE_KEY = 'chessTraining.v1';
-// Served from GitHub Pages: local-only links (coach review files, Lichess dashboard) don't exist there.
+// Served from GitHub Pages: the coach review files are local only, so don't link them there.
 const ON_PAGES = /\.github\.io$/.test(location.hostname);
 const LICHESS_KEY = 'chessTraining.lichessCache';
 const PERF_LABELS = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical', correspondence: 'Corresp.', puzzle: 'Puzzles' };
@@ -1329,7 +1329,6 @@ function gamePrefill(id) {
 
 // ---------- boot ----------
 function renderAll() { renderDashboard(); renderLog(); renderGames(); renderSettings(); }
-if (ON_PAGES) $('navLichess').hidden = true; // not published (yet)
 snapshotCurrentWeek();
 renderAll();
 renderSyncForm();
