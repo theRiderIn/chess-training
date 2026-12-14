@@ -250,6 +250,7 @@ i.lg.c1 { background: var(--c1); } i.lg.c2 { background: var(--c2); } i.lg.c3 { 
   <label class="small muted adv" style="font-size:13px;color:var(--ink-2)">Games to load
     <select id="cap" aria-label="Maximum number of games to load"><option value="1000">latest 1,000</option><option value="5000" selected>latest 5,000</option><option value="all">all</option></select></label>
   <button class="link adv" id="clearCache" type="button">Clear cache for this user</button>
+  <button class="link adv" id="loadLocal" type="button" title="Read local-analysis.json, made by the local Stockfish script, to add engine analysis for games Lichess has not analysed">Load local engine analysis</button>
   <span class="spacer"></span>
   <details class="help">
     <summary>How to read this</summary>
@@ -260,6 +261,7 @@ i.lg.c1 { background: var(--c1); } i.lg.c2 { background: var(--c2); } i.lg.c3 { 
       <h4>Win chance and win-chance loss</h4><p>Lichess converts an engine evaluation into a win chance: 50 + 50 &middot; (2 / (1 + e^(&minus;0.00368208 &middot; centipawns)) &minus; 1). The win-chance loss of a move is how much of your own win chance that move gave away (never below 0). The average per move is the main quality measure. It only uses the Lichess server analysis, so charts built on it cover analysed games only.</p>
       <h4>Mistakes</h4><p>Lichess's own labels: inaccuracy, mistake, blunder. Rates are per 100 of your own moves so phases of different length can be compared.</p>
       <h4>Phases</h4><p>From Lichess's game division: opening until the middlegame starts, endgame from the point Lichess says the endgame starts. Games without an endgame have none.</p>
+      <h4>Local engine analysis</h4><p>Games Lichess has not analysed can get an analysis from Stockfish run on your own PC (file <i>local-analysis.json</i>, read with "Load local engine analysis" or automatically when the page is served from its own folder). It uses the same win-chance rule as Lichess for inaccuracies, mistakes and blunders, but a different engine depth, so single moves can be judged differently. Accuracy is only available for games analysed by Lichess. A Lichess analysis always replaces the local one. The status line shows how many analysed games are local and lets you hide them.</p>
       <h4>Clear advantage / clearly worse</h4><p>Win chance of 75 % or more (or 25 % or less) after two of your moves in a row. Conversion = share of those games you won; saved = share of clearly worse games you drew or won.</p>
       <h4>Small samples</h4><p>Categories with fewer than 10 games (5 for analysed-only measures) are greyed and left out of the automatic takeaways.</p>
       <h4>Data</h4><p>Games are read live from the public Lichess API and cached in this browser. Nothing except the username is sent to Lichess.</p>
@@ -523,11 +525,7 @@ function parseGame(r, uid) {
     g.analysed = true; g.evals = ev; g.judgments = jd;
     const a = me.analysis;
     if (a) { g.acpl = a.acpl != null ? a.acpl : null; g.accuracy = a.accuracy != null ? a.accuracy : null; g.counts = { inaccuracy: a.inaccuracy || 0, mistake: a.mistake || 0, blunder: a.blunder || 0 }; }
-    else {
-      const c = { inaccuracy: 0, mistake: 0, blunder: 0 }, par = color === 'white' ? 0 : 1;
-      for (let i = par; i < n; i += 2) { if (jd[i] === 1) c.inaccuracy++; else if (jd[i] === 2) c.mistake++; else if (jd[i] === 3) c.blunder++; }
-      g.counts = c;
-    }
+    else g.counts = countJudgments(jd, color);
   }
   if (Array.isArray(r.clocks) && r.clocks.length) g.clocks = Int32Array.from(r.clocks);
   // SAN replay: self-check against lastFen, endgame type at division.end
@@ -537,6 +535,28 @@ function parseGame(r, uid) {
     if (g.replayOk && g.division.end != null) g.egRuns = rp.runs; // endgame material runs (flat), see replay()
   }
   return g;
+}
+
+/* Local engine analysis (Stockfish run on the user's own PC, see local-analysis/export_dashboard.py).
+   It only fills games Lichess has not analysed; a Lichess analysis always wins. e = {e: [eval after each ply, White POV,
+   mate +-(MATE - n)], j: "0123..." judgment per ply}. Accuracy/ACPL stay empty (Lichess computes those itself). */
+function countJudgments(jd, color) {
+  const c = { inaccuracy: 0, mistake: 0, blunder: 0 }, par = color === 'white' ? 0 : 1;
+  for (let i = par; i < jd.length; i += 2) { if (jd[i] === 1) c.inaccuracy++; else if (jd[i] === 2) c.mistake++; else if (jd[i] === 3) c.blunder++; }
+  return c;
+}
+function applyLocal(g, e) {
+  if (g.analysed && !g.local) return false;
+  if (!e || !Array.isArray(e.e) || typeof e.j !== 'string' || e.e.length !== g.plies || e.j.length !== g.plies) return false;
+  const n = e.e.length, jd = new Uint8Array(n);
+  for (let i = 0; i < n; i++) jd[i] = +e.j[i] || 0;
+  g.analysed = true; g.local = true; g.evals = Int32Array.from(e.e); g.judgments = jd; g.acpl = null; g.accuracy = null; g.counts = countJudgments(jd, g.color);
+  return true;
+}
+function dropLocal(g) {
+  if (!g.local) return false;
+  g.analysed = false; g.local = false; g.evals = null; g.judgments = null; g.counts = null;
+  return true;
 }
 
 /* schema 4 -> 5 migration: recompute the endgame runs from the stored moves (no new download needed) */
@@ -1195,7 +1215,7 @@ function debug() {
 const LD = {
   SCHEMA, EMPTY, MATE, DAY, MIN_GAMES, MIN_ANALYSED, SPEEDS, SPEED_LABEL, PHASES, DEFAULT_FILTERS,
   clamp, sum, mean, sd, fmtInt, f1, f2, signed1, monthKey, monthStart, dayStr, mondayOf, winChance,
-  replay, applySAN, upgradeGame, classifyBoard, EG_TYPES, EG_SUBS, boardFromFen, placementOf, parseGame, derive, filterBase, periodRange, inRange, compute, insights, examplesFor,
+  replay, applySAN, upgradeGame, applyLocal, dropLocal, classifyBoard, EG_TYPES, EG_SUBS, boardFromFen, placementOf, parseGame, derive, filterBase, periodRange, inRange, compute, insights, examplesFor,
   groupStats, eligible, expectedScore, perfRating, openingTable, openingTree, lineOf, strengthBands, groupKey, ratingAt, historySeries, gameRatingSeries, monthRange,
   debug, _last: null,
 };
@@ -1975,6 +1995,33 @@ async function cacheGet(key) { const r = await idb('readonly', (s) => s.get(key)
 async function cachePut(rec) { memCache.set(rec.key, rec); await idb('readwrite', (s) => s.put(rec)); }
 async function cacheDel(key) { memCache.delete(key); await idb('readwrite', (s) => s.delete(key)); }
 
+/* ---------- local engine analysis (optional; LD.applyLocal in core) ----------
+   The file is kept in the user's cache record (rec.local), so it is read once per browser. Toggle: localStorage ld.local. */
+const LOCAL_FILE = 'local-analysis/local-analysis.json';
+const validLocal = (j) => !!(j && j.format === 'ld-local-analysis/1' && j.games && typeof j.games === 'object' && typeof j.user === 'string');
+let localP = null;
+function localFile() { // only when the page is served from its own folder (not GitHub Pages, not file://); fetched once per page load
+  if (!localP) localP = (async () => {
+    if (location.protocol === 'file:' || /\.github\.io$/.test(location.hostname)) return null;
+    try { const r = await fetch(LOCAL_FILE, { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (validLocal(j)) return j; } } catch (e) { /* no file next to the page */ }
+    return null;
+  })();
+  return localP;
+}
+/* attach a newer file for this user to the record, then apply or remove local analysis on every game; true = record changed */
+function syncLocal(rec, file, force) {
+  if (!rec) return false;
+  let changed = false;
+  if (file && file.user === rec.key && (force || !rec.local || rec.local.created !== file.created)) { rec.local = file; changed = true; }
+  const on = store.get('ld.local', true), L = rec.local;
+  for (const g of rec.games) {
+    const e = on && L ? L.games[g.id] : null;
+    if (e ? LD.applyLocal(g, e) : LD.dropLocal(g)) LD.derive(g);
+  }
+  return changed;
+}
+function localNote(html) { msg('local', 'ok', html); setTimeout(() => msg('local', null, null), 8000); }
+
 /* ---------- filters ---------- */
 function loadFilters() {
   const f = store.get('ld.filters', null);
@@ -2036,7 +2083,9 @@ function updateStatus() {
   const S = st.S, el = $('#status'); if (!el) return;
   if (!st.rec) { el.textContent = ''; return; }
   const inUse = allGames().length, cached = st.rec.games.length, n = S ? S.n : 0, an = S ? S.analysed.length : 0;
-  let t = '<b>' + fint(n) + '</b> ' + A.plural(n, 'game') + ' in view' + (n ? ', <b>' + fint(an) + '</b> with analysis (' + f1(an / n * 100) + ' %), last game ' + fdate(S.lastT) : '') + ' · <b>' + fint(inUse) + '</b> games in use' + (inUse < cached ? ' (of ' + fint(cached) + ' cached; limit "Games to load")' : ' (all cached)');
+  const loc = S ? S.analysed.filter((g) => g.local).length : 0;
+  const locT = loc ? ', of these <b>' + fint(loc) + '</b> by local Stockfish (<button class="link" data-act="toglocal">hide</button>)' : st.rec.local && !store.get('ld.local', true) ? ' (local Stockfish analysis hidden: <button class="link" data-act="toglocal">show</button>)' : '';
+  let t = '<b>' + fint(n) + '</b> ' + A.plural(n, 'game') + ' in view' + (n ? ', <b>' + fint(an) + '</b> with analysis (' + f1(an / n * 100) + ' %)' + locT + ', last game ' + fdate(S.lastT) : '') + ' · <b>' + fint(inUse) + '</b> games in use' + (inUse < cached ? ' (of ' + fint(cached) + ' cached; limit "Games to load")' : ' (all cached)');
   if (st.rec.fetchedAt) t += ' · updated ' + new Date(st.rec.fetchedAt).toLocaleString();
   el.innerHTML = t;
 }
@@ -2088,11 +2137,11 @@ async function loadUser(name, opts) {
   st.user = name; st.key = name.toLowerCase(); st.rec = null; st.profile = null; st.history = null; st.S = null; st.op.sel = null; st.op.selMode = null; st.op.open.clear();
   $('#user').value = name;
   st.loading = true; renderContent(); updateStatus();
-  const rec = await cacheGet(st.key);
+  const rec = await cacheGet(st.key), lf = await localFile();
   if (token !== st.token) return;
   if (rec && rec.schema === 4 && Array.isArray(rec.games)) { rec.games.forEach(LD.upgradeGame); rec.schema = LD.SCHEMA; cachePut(rec); } // cheap migration, no re-download
   if (rec && rec.schema === LD.SCHEMA && Array.isArray(rec.games)) {
-    rec.games.forEach(LD.derive); st.rec = rec; st.profile = rec.profile; st.history = rec.history; st.loading = false; confirmUser(rec.name || name); recompute(); truncNote();
+    rec.games.forEach(LD.derive); if (syncLocal(rec, lf)) cachePut(rec); st.rec = rec; st.profile = rec.profile; st.history = rec.history; st.loading = false; confirmUser(rec.name || name); recompute(); truncNote();
   } else if (rec) await cacheDel(st.key);
   if (!st.rec || opts.refresh) await fetchUpdate(token);
 }
@@ -2150,6 +2199,8 @@ async function fetchUpdate(token) {
       await cachePut(rec);
       if (err) throw err;
     }
+    if (stale()) return;
+    if (syncLocal(rec, await localFile())) await cachePut(rec);
     if (stale()) return;
     st.rec = rec; st.loading = false; st.ctl = null; msg('load', null, null); msg('offline', null, null); recompute(); truncNote();
   } catch (e) {
@@ -2228,6 +2279,27 @@ function bind() {
   window.addEventListener('resize', () => { if (window.innerWidth === rw) return; rw = window.innerWidth; clearTimeout(rt); rt = setTimeout(() => { if (st.S && st.S.n) A.runJobs($('#content')); }, 150); });
   window.addEventListener('hashchange', () => { const u = parseHash(); if (u && u.toLowerCase() !== st.key) loadUser(u); });
   const fi = document.createElement('input'); fi.type = 'file'; fi.accept = '.json,application/json'; fi.id = 'trainFile'; fi.hidden = true; document.body.appendChild(fi);
+  // local engine analysis: file picker (needed on GitHub Pages and file://) and the show/hide toggle in the status line
+  const lf = document.createElement('input'); lf.type = 'file'; lf.accept = '.json,application/json'; lf.id = 'localFile'; lf.hidden = true; document.body.appendChild(lf);
+  $('#loadLocal').addEventListener('click', () => { if (!st.rec || !st.rec.games.length || st.loading) { localNote('Load your games first, then add the local engine analysis.'); return; } lf.click(); });
+  lf.addEventListener('change', () => {
+    const f = lf.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = async () => {
+      let j = null; try { j = JSON.parse(r.result); } catch (e) { /* not JSON */ }
+      lf.value = '';
+      if (!validLocal(j)) { localNote('That file is not a local-analysis.json from the local Stockfish script.'); return; }
+      if (!st.rec || j.user !== st.rec.key) { localNote('That analysis file belongs to another Lichess user.'); return; }
+      store.set('ld.local', true); syncLocal(st.rec, j, true); await cachePut(st.rec); recompute();
+      const used = st.rec.games.filter((g) => g.local).length, inFile = Object.keys(j.games).length;
+      localNote('Local engine analysis added to <b>' + fint(used) + '</b> games' + (used < inFile ? ' (' + fint(inFile - used) + ' of the file\'s games are not used: not in the cache, e.g. aborted games, or analysed by Lichess meanwhile, and a Lichess analysis always wins)' : '') + '.');
+    };
+    r.readAsText(f);
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-act=toglocal]') || !st.rec) return;
+    store.set('ld.local', !store.get('ld.local', true)); syncLocal(st.rec); recompute();
+  });
   fi.addEventListener('change', () => { const f = fi.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { const j = JSON.parse(r.result); if (!j || !Array.isArray(j.sessions)) throw new Error('no sessions'); st.training = j; recompute(); } catch (er) { msg('train', 'warn', 'That file does not look like chess-training-data.json.'); setTimeout(() => msg('train', null, null), 6000); } fi.value = ''; }; r.readAsText(f); });
 }
 function selectOpening(k, mode) { // mode: grouping of the clicked row ('line' / 'variation' for rows inside the family tree)
