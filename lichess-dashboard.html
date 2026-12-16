@@ -250,7 +250,7 @@ i.lg.c1 { background: var(--c1); } i.lg.c2 { background: var(--c2); } i.lg.c3 { 
   <label class="small muted adv" style="font-size:13px;color:var(--ink-2)">Games to load
     <select id="cap" aria-label="Maximum number of games to load"><option value="1000">latest 1,000</option><option value="5000" selected>latest 5,000</option><option value="all">all</option></select></label>
   <button class="link adv" id="clearCache" type="button">Clear cache for this user</button>
-  <button class="link adv" id="loadLocal" type="button" title="Read local-analysis.json, made by the local Stockfish script, to add engine analysis for games Lichess has not analysed">Load local engine analysis</button>
+  <button class="link" id="loadLocal" type="button" title="Read local-analysis.json, made by the local Stockfish script, to add engine analysis for games Lichess has not analysed. Not needed on devices connected to GitHub sync: they load it by themselves.">Load local engine analysis</button>
   <span class="spacer"></span>
   <details class="help">
     <summary>How to read this</summary>
@@ -261,7 +261,7 @@ i.lg.c1 { background: var(--c1); } i.lg.c2 { background: var(--c2); } i.lg.c3 { 
       <h4>Win chance and win-chance loss</h4><p>Lichess converts an engine evaluation into a win chance: 50 + 50 &middot; (2 / (1 + e^(&minus;0.00368208 &middot; centipawns)) &minus; 1). The win-chance loss of a move is how much of your own win chance that move gave away (never below 0). The average per move is the main quality measure. It only uses the Lichess server analysis, so charts built on it cover analysed games only.</p>
       <h4>Mistakes</h4><p>Lichess's own labels: inaccuracy, mistake, blunder. Rates are per 100 of your own moves so phases of different length can be compared.</p>
       <h4>Phases</h4><p>From Lichess's game division: opening until the middlegame starts, endgame from the point Lichess says the endgame starts. Games without an endgame have none.</p>
-      <h4>Local engine analysis</h4><p>Games Lichess has not analysed can get an analysis from Stockfish run on your own PC (file <i>local-analysis.json</i>, read with "Load local engine analysis" or automatically when the page is served from its own folder). It uses the same win-chance rule as Lichess for inaccuracies, mistakes and blunders, but a different engine depth, so single moves can be judged differently. Accuracy is only available for games analysed by Lichess. A Lichess analysis always replaces the local one. The status line shows how many analysed games are local and lets you hide them.</p>
+      <h4>Local engine analysis</h4><p>Games Lichess has not analysed can get an analysis from Stockfish run on your own PC (file <i>local-analysis.json</i>). If GitHub sync is connected in the training dashboard's Settings in this browser, it is loaded from your private data repo by itself; otherwise use "Load local engine analysis". It uses the same win-chance rule as Lichess for inaccuracies, mistakes and blunders, but a different engine depth, so single moves can be judged differently. Accuracy is only available for games analysed by Lichess. A Lichess analysis always replaces the local one. The status line shows how many analysed games are local and lets you hide them.</p>
       <h4>Clear advantage / clearly worse</h4><p>Win chance of 75 % or more (or 25 % or less) after two of your moves in a row. Conversion = share of those games you won; saved = share of clearly worse games you drew or won.</p>
       <h4>Small samples</h4><p>Categories with fewer than 10 games (5 for analysed-only measures) are greyed and left out of the automatic takeaways.</p>
       <h4>Data</h4><p>Games are read live from the public Lichess API and cached in this browser. Nothing except the username is sent to Lichess.</p>
@@ -2020,7 +2020,30 @@ function syncLocal(rec, file, force) {
   }
   return changed;
 }
-function localNote(html) { msg('local', 'ok', html); setTimeout(() => msg('local', null, null), 8000); }
+/* GitHub: same private repo and token as the training dashboard's sync (same origin, localStorage chessTraining.sync).
+   Runs in the background after the games are shown; the ETag saves the download when nothing changed. Read-only. */
+const LOCAL_REMOTE = 'local-analysis.json';
+async function syncRemote() {
+  const rec = st.rec, c = store.get('chessTraining.sync', null);
+  if (!rec || !rec.games.length || !c || !c.owner || !c.repo || !c.token) return;
+  const url = (c.api || 'https://api.github.com').replace(/\/+$/, '') + '/repos/' + encodeURIComponent(c.owner) + '/' + encodeURIComponent(c.repo) + '/contents/' + LOCAL_REMOTE;
+  const headers = { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github.raw+json' };
+  if (rec.local && rec.localEtag) headers['If-None-Match'] = rec.localEtag;
+  let res, j;
+  try { res = await fetch(url, { cache: 'no-store', headers }); } catch (e) { return; } // offline: keep what is cached
+  if (res.status === 304 || res.status === 404) return; // unchanged / nothing uploaded yet
+  if (!res.ok) { if (st.rec === rec) localNote('Could not load the local engine analysis from GitHub (' + (res.status === 401 ? 'token invalid or expired, see Settings in the training dashboard' : 'error ' + res.status) + ').'); return; }
+  try { j = await res.json(); } catch (e) { return; }
+  if (st.rec !== rec || !validLocal(j) || j.user !== rec.key) return; // another user was loaded meanwhile, or not this user's file
+  const newer = !rec.local || j.created > rec.local.created;
+  if (newer) syncLocal(rec, j);
+  rec.localEtag = res.headers.get('ETag') || null;
+  await cachePut(rec);
+  if (!newer || st.rec !== rec) return;
+  recompute();
+  localNote('Local engine analysis loaded from your private GitHub repo: <b>' + fint(rec.games.filter((g) => g.local).length) + '</b> games.');
+}
+function localNote(html) { msg('local', 'ok', '<span>' + html + '</span>'); setTimeout(() => msg('local', null, null), 8000); }
 
 /* ---------- filters ---------- */
 function loadFilters() {
@@ -2143,7 +2166,7 @@ async function loadUser(name, opts) {
   if (rec && rec.schema === LD.SCHEMA && Array.isArray(rec.games)) {
     rec.games.forEach(LD.derive); if (syncLocal(rec, lf)) cachePut(rec); st.rec = rec; st.profile = rec.profile; st.history = rec.history; st.loading = false; confirmUser(rec.name || name); recompute(); truncNote();
   } else if (rec) await cacheDel(st.key);
-  if (!st.rec || opts.refresh) await fetchUpdate(token);
+  if (!st.rec || opts.refresh) await fetchUpdate(token); else syncRemote();
 }
 
 async function fetchUpdate(token) {
@@ -2202,7 +2225,7 @@ async function fetchUpdate(token) {
     if (stale()) return;
     if (syncLocal(rec, await localFile())) await cachePut(rec);
     if (stale()) return;
-    st.rec = rec; st.loading = false; st.ctl = null; msg('load', null, null); msg('offline', null, null); recompute(); truncNote();
+    st.rec = rec; st.loading = false; st.ctl = null; msg('load', null, null); msg('offline', null, null); recompute(); truncNote(); syncRemote();
   } catch (e) {
     if (rec && rec.games.length) { rec.games.sort((a, b) => b.t - a.t); }
     if (stale()) return;
