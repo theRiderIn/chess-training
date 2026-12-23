@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partien nach Eröffnungszügen</title>
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<style>
+:root { color-scheme: light; --page:#f9f9f7; --surface:#fcfcfb; --surface-2:#f0efec; --ink:#0b0b0b; --ink-2:#52514e; --muted:#6f6d67; --grid:#e1e0d9; --axis:#c3c2b7; --good:#006300; --bad:#c22f2f; --accent:#2a78d6; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page:#0d0d0d; --surface:#1a1a19; --surface-2:#262624; --ink:#fff; --ink-2:#c3c2b7; --muted:#9a988f; --grid:#2c2c2a; --axis:#484742; --good:#3fc03f; --bad:#e66767; --accent:#5a9ff0; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.45 system-ui, "Segoe UI", sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 20px 16px 48px; }
+a { color: var(--accent); }
+h1 { font-size: 22px; margin: 0 0 14px; }
+h2 { font-size: 18px; margin: 24px 0 6px; }
+h3 { font-size: 14px; margin: 18px 0 6px; color: var(--ink-2); }
+p { margin: 6px 0; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+label { display: grid; gap: 3px; font-size: 13px; color: var(--ink-2); }
+label.grow { flex: 1 1 320px; }
+input, select { padding: 9px 11px; border: 1px solid var(--axis); border-radius: 8px; background: var(--surface); font-size: 16px; color: var(--ink); width: 100%; }
+button { padding: 9px 13px; border: 1px solid var(--axis); border-radius: 8px; background: var(--surface); cursor: pointer; }
+button:hover { background: var(--surface-2); }
+.status { font-size: 13px; color: var(--muted); margin: 10px 0 0; min-height: 1.4em; }
+.err { color: var(--bad); }
+.next { display: flex; flex-wrap: wrap; gap: 6px; }
+.next button { padding: 5px 10px; font-size: 14px; }
+.next small { color: var(--muted); }
+.scroll { overflow-x: auto; margin-top: 12px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 9px; border-bottom: 1px solid var(--grid); text-align: left; white-space: nowrap; }
+th { font-size: 12.5px; color: var(--ink-2); vertical-align: bottom; }
+.n { text-align: right; }
+.w { color: var(--good); font-weight: 600; } .l { color: var(--bad); font-weight: 600; } .d { color: var(--muted); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink-2); }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+#chart svg { display: block; max-width: 100%; height: auto; font: 12px system-ui, "Segoe UI", sans-serif; }
+#chart text { fill: var(--ink-2); text-anchor: middle; }
+#chart .hit { fill: transparent; }
+#chart g[tabindex] { outline: none; }
+#chart g[tabindex]:hover .hit, #chart g[tabindex]:focus .hit { fill: var(--ink); fill-opacity: .07; }
+#tip { position: fixed; z-index: 5; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 7px 10px; font-size: 13px; line-height: 1.4; white-space: pre; box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+.note { font-size: 13px; color: var(--muted); max-width: 80ch; }
+</style>
+</head>
+<body>
+<main>
+<div id="controls">
+  <h1>Partien nach Eröffnungszügen</h1>
+  <div class="row">
+    <label class="grow">Züge (deutsch oder englisch)<input id="moves" placeholder="1.d4 d5 2.c4 Sf6" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <label>Meine Farbe<select id="color"><option value="white">Weiß</option><option value="black">Schwarz</option><option value="both">Beide</option></select></label>
+    <label>Lichess-Name<input id="user" autocomplete="off" spellcheck="false" size="14"></label>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button id="back">Letzten Zug zurück</button>
+    <button id="refresh">Neue Partien laden</button>
+    <button id="save">Ergebnis als HTML speichern</button>
+  </div>
+  <p class="status" id="status" role="status"></p>
+</div>
+<div id="next"></div>
+<div id="result"></div>
+<div id="tip" hidden></div>
+</main>
+<script>
+(function () {
+'use strict';
+/* Public page: never hard-code a username. Reads the cache of lichess-dashboard.html (IndexedDB lichessDashboard,
+   read-only) and keeps its own compact copy in IndexedDB openingFinder; new games come from the Lichess API. */
+const $ = (s) => document.querySelector(s);
+const MATE = 100000, EMPTY = 2147483647;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ls = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const st = { rec: null, ctl: null, token: 0 };
+
+/* ---------- moves ---------- */
+const DE = { S: 'N', L: 'B', T: 'R', D: 'Q' }, EN = { N: 'S', B: 'L', R: 'T', Q: 'D' };
+const toDe = (san) => san.replace(/[NBRQ]/g, (c) => EN[c]);
+/* one typed token -> English SAN without x, + and #; null = not a move */
+function norm(tok) {
+  let s = tok.replace(/e\.?p\.?$/, '').replace(/[+#!?.]+$/g, '').replace(/[x:=]/g, '');
+  if (/^[0oO]-[0oO](-[0oO])?$/.test(s)) return s.length > 3 ? 'O-O-O' : 'O-O';
+  s = s.replace(/^[sltnrqk]/, (c) => c.toUpperCase()).replace(/[SLTD]/g, (c) => DE[c]);
+  return /^([NBRQK][a-h]?[1-8]?[a-h][1-8]|[a-h]?[a-h][1-8][NBRQ]?)$/.test(s) ? s : null;
+}
+function parseInput(text) {
+  const toks = text.replace(/[,;]/g, ' ').replace(/(^|\s)\d+\s*\.+\s*/g, ' ').split(/\s+/).filter((t) => t && !/^(\d+|\.+)$/.test(t));
+  const out = [];
+  for (const t of toks) { const m = norm(t); if (!m) return { moves: out, bad: t }; out.push(m); }
+  return { moves: out, bad: null };
+}
+const loose = (s) => s.replace(/^([NBRQK])[a-h]?[1-8]?([a-h][1-8])$/, '$1$2'); // Nbd7 -> Nd7
+const same = (typed, played) => typed === played || typed === loose(played);   // "Sd7" also finds Nbd7
+function line(sans) { return sans.map((m, i) => (i % 2 ? '' : (i / 2 + 1) + '.') + toDe(m)).join(' '); }
+
+/* ---------- storage ---------- */
+function idb(name, store, mode, fn) {
+  return new Promise((res) => {
+    let r; try { r = indexedDB.open(name, 1); } catch (e) { return res(null); }
+    r.onupgradeneeded = () => r.result.createObjectStore(store, { keyPath: 'key' });
+    r.onerror = () => res(null);
+    r.onsuccess = () => {
+      const db = r.result;
+      try { const tx = db.transaction(store, mode), q = fn(tx.objectStore(store)); tx.oncomplete = () => { db.close(); res(q.result || null); }; tx.onerror = tx.onabort = () => { db.close(); res(null); }; } catch (e) { db.close(); res(null); }
+    };
+  });
+}
+const saveRec = (rec) => idb('openingFinder', 'users', 'readwrite', (s) => s.put(rec));
+
+/* compact game: {id,t,color,result,opp,elo,std,tc,moves,ev,jd,src} ; ev = evals after each ply, White's view */
+const tcText = (c) => c ? (c.initial % 60 ? (c.initial / 60).toFixed(1) : c.initial / 60) + '+' + c.increment : 'Fernpartie';
+function fromDashboard(g, local) {
+  const o = { id: g.id, t: g.t, color: g.color, result: g.result, opp: g.oppName, elo: g.oppRating, std: g.variant === 'standard' && !g.oppIsAI, tc: tcText(g.clock), moves: g.moves, ev: null, jd: null, src: '' };
+  if (g.analysed && !g.local && g.evals) { o.ev = Array.from(g.evals); o.jd = Array.from(g.judgments); o.src = 'Lichess'; } else addLocal(o, local);
+  return o;
+}
+function fromApi(r, uid) {
+  if (!r.players || ['noStart', 'aborted', 'created', 'started'].includes(r.status)) return null;
+  const is = (c) => r.players[c] && r.players[c].user && r.players[c].user.id === uid;
+  const color = is('white') ? 'white' : is('black') ? 'black' : null; if (!color) return null;
+  const opp = r.players[color === 'white' ? 'black' : 'white'];
+  const o = { id: r.id, t: r.createdAt, color, result: r.winner ? (r.winner === color ? 1 : 0) : 0.5, opp: opp.user ? opp.user.name : opp.aiLevel ? 'Stockfish ' + opp.aiLevel : 'Anonym', elo: opp.rating || 0, std: r.variant === 'standard' && !opp.aiLevel, tc: tcText(r.clock), moves: r.moves || '', ev: null, jd: null, src: '' };
+  if (Array.isArray(r.analysis) && r.analysis.length) {
+    o.ev = r.analysis.map((e, i) => e.mate != null ? (e.mate === 0 ? (i % 2 ? -MATE : MATE) : e.mate > 0 ? MATE - e.mate : -MATE - e.mate) : e.eval != null ? e.eval : EMPTY);
+    o.jd = r.analysis.map((e) => e.judgment ? { Inaccuracy: 1, Mistake: 2, Blunder: 3 }[e.judgment.name] || 0 : 0); o.src = 'Lichess';
+  }
+  return o;
+}
+function addLocal(o, local) {
+  const e = local && local.games && local.games[o.id];
+  if (!o.ev && e && e.e.length === (o.moves ? o.moves.split(' ').length : 0)) { o.ev = e.e; o.jd = Array.from(e.j, Number); o.src = 'lokal'; }
+}
+function merge(rec, games) { // a Lichess analysis beats a local one, any analysis beats none
+  const rank = { Lichess: 2, lokal: 1, '': 0 }, mp = new Map(rec.games.map((g) => [g.id, g]));
+  for (const g of games) { const old = mp.get(g.id); if (!old || rank[g.src] >= rank[old.src]) mp.set(g.id, g); }
+  rec.games = [...mp.values()].sort((a, b) => b.t - a.t);
+}
+
+/* ---------- loading ---------- */
+const status = (t, err) => { const e = $('#status'); e.textContent = t; e.className = 'status' + (err ? ' err' : ''); };
+function statusDone(prefix) {
+  const r = st.rec; if (!r) return;
+  status((prefix ? prefix + ' ' : '') + r.games.length.toLocaleString('de-DE') + ' Partien im Speicher' + (r.complete ? '' : ' (noch nicht alle)') + (r.fetchedAt ? ', Stand ' + new Date(r.fetchedAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : '') + '.', !!prefix);
+}
+async function localFile() {
+  if (location.protocol === 'file:' || /\.github\.io$/.test(location.hostname)) return null;
+  try { const r = await fetch('local-analysis/local-analysis.json'); return r.ok ? await r.json() : null; } catch (e) { return null; }
+}
+async function loadUser(name) {
+  name = name.trim(); if (st.ctl) st.ctl.abort();
+  const token = ++st.token; st.rec = null; render();
+  if (!name) return status('Bitte deinen Lichess-Namen eingeben.');
+  if (!/^[A-Za-z0-9_-]{2,30}$/.test(name)) return status('Das ist kein gültiger Lichess-Name.', true);
+  const key = name.toLowerCase(); status('Lade gespeicherte Partien …');
+  const [own, dash, file] = await Promise.all([idb('openingFinder', 'users', 'readonly', (s) => s.get(key)), idb('lichessDashboard', 'users', 'readonly', (s) => s.get(key)), localFile()]);
+  if (token !== st.token) return;
+  const rec = own || { key, games: [], complete: false, fetchedAt: 0 };
+  const local = file && file.user === key ? file : dash && dash.local;
+  if (dash && Array.isArray(dash.games) && dash.games.length) {
+    // only take the dashboard cache over if it leaves no gap to the own copy
+    if (!rec.games.length) { rec.complete = !!dash.complete; rec.fetchedAt = dash.fetchedAt || 0; }
+    if (!own || dash.newestT >= rec.games[rec.games.length - 1].t) merge(rec, dash.games.map((g) => fromDashboard(g, local)));
+    if (dash.complete) rec.complete = true;
+  }
+  rec.games.forEach((g) => addLocal(g, local));
+  st.rec = rec; render(); statusDone();
+  if (!rec.complete || Date.now() - rec.fetchedAt > 10 * 60000) await update(local); else saveRec(rec);
+}
+async function update(local) {
+  const rec = st.rec, token = st.token; if (!rec) return;
+  if (st.ctl) st.ctl.abort();
+  const ctl = st.ctl = new AbortController(); let n = 0, last = 0, older = null;
+  const base = 'https://lichess.org/api/games/user/' + encodeURIComponent(rec.key) + '?evals=true&moves=true';
+  const get = async (q, each) => {
+    const res = await fetch(base + q, { signal: ctl.signal, headers: { Accept: 'application/x-ndjson' } });
+    if (!res.ok) { const e = new Error(); e.code = res.status; throw e; }
+    const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+    const take = (l) => { if (!l.trim()) return; const g = fromApi(JSON.parse(l), rec.key); n++; if (g) { addLocal(g, local); each(g); } };
+    for (;;) { const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); const p = buf.split('\n'); buf = p.pop(); p.forEach(take); }
+    take(buf);
+  };
+  try {
+    if (rec.games.length) { // the last 14 days again, so later analyses are picked up; merged only when complete (no gaps)
+      status('Suche neue Partien auf Lichess …');
+      const fresh = []; await get('&since=' + (rec.games[0].t - 14 * 86400000), (g) => fresh.push(g)); merge(rec, fresh);
+    }
+    if (!rec.complete) {
+      older = [];
+      await get(rec.games.length ? '&until=' + (rec.games[rec.games.length - 1].t - 1) : '', (g) => { older.push(g); if (Date.now() - last > 1000) { last = Date.now(); status(n.toLocaleString('de-DE') + ' Partien geladen … (beim ersten Mal rund 20 pro Sekunde, danach nur noch neue)'); } });
+      rec.complete = true;
+    }
+    rec.fetchedAt = Date.now();
+    if (older) merge(rec, older); older = null;
+    await saveRec(rec);
+    if (token === st.token) { render(); statusDone(); }
+  } catch (e) {
+    if (older && older.length) { merge(rec, older); } // newest first, so a partial download leaves no gap
+    await saveRec(rec);
+    if (token !== st.token || ctl !== st.ctl) return;
+    render();
+    statusDone(e.code === 404 ? 'Lichess kennt diesen Namen nicht.' : e.code === 429 ? 'Lichess bremst gerade die Anfragen, bitte in einer Minute erneut laden.' : e.code ? 'Lichess meldet Fehler ' + e.code + '.' : 'Lichess ist nicht erreichbar.');
+  }
+}
+
+/* ---------- numbers for one game (own moves, own point of view) ---------- */
+const wc = (cp) => cp >= MATE - 1000 ? 100 : cp <= 1000 - MATE ? 0 : 100 / (1 + Math.exp(-0.00368208 * cp));
+const cap = (v) => Math.max(-1000, Math.min(1000, v));
+function numbers(g) {
+  if (!g.ev) return null;
+  const s = g.color === 'white' ? 1 : -1, par = s > 0 ? 0 : 1, sans = g.moves.split(' ');
+  const at = (i) => i < 0 ? 15 * s : i >= g.ev.length || g.ev[i] === EMPTY ? null : g.ev[i] * s;
+  const o = { cnt: [0, 0, 0], sum: 0, n: 0, worst: null, m10: at(19) };
+  for (let i = par; i < g.ev.length; i += 2) {
+    if (g.jd[i]) o.cnt[g.jd[i] - 1]++;
+    const b = at(i - 1), a = at(i); if (a == null || b == null) continue;
+    o.sum += Math.max(0, cap(b) - cap(a)); o.n++;
+    const loss = wc(b) - wc(a); // worst move = biggest drop in win chance, mates included
+    if (loss >= 5 && (!o.worst || loss > o.worst.loss)) o.worst = { loss, b, a, i, san: sans[i] };
+  }
+  o.avg = o.n ? o.sum / o.n : null;
+  return o;
+}
+const evTxt = (v) => v == null ? '–' : Math.abs(v) >= MATE - 1000 ? (v > 0 ? '+' : '−') + 'Matt' : (v >= 5 ? '+' : v <= -5 ? '−' : '') + (Math.abs(v) / 100).toFixed(1).replace('.', ',');
+
+/* ---------- results over time: wins up, losses down, draws grey around the zero line ---------- */
+const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+const STEPS = [ // months per bar, short axis label, long name
+  { m: 1, name: 'Monat', lab: (y, k) => MON[k] + ' ' + y }, { m: 3, name: 'Quartal', lab: (y, k) => 'Q' + (k + 1) + ' ' + y },
+  { m: 6, name: 'Halbjahr', lab: (y, k) => 'H' + (k + 1) + ' ' + y }, { m: 12, name: 'Jahr', lab: (y) => String(y) }];
+let chartGames = [];
+function drawChart() {
+  const box = $('#chart'); if (!box) return;
+  const mo = (g) => { const d = new Date(g.t); return d.getFullYear() * 12 + d.getMonth(); };
+  const all = chartGames.map(mo), lo = Math.min(...all), hi = Math.max(...all), W = Math.max(280, box.clientWidth);
+  if (lo === hi) { box.innerHTML = ''; return; } // everything in one month: no course to show
+  const cnt = (q) => Math.floor(hi / q.m) - Math.floor(lo / q.m) + 1;
+  const step = STEPS.find((q) => W / cnt(q) >= 24) || STEPS[3], first = Math.floor(lo / step.m), n = cnt(step), slot = Math.min(W / n, 90);
+  const bins = Array.from({ length: n }, (_, i) => { const a = (first + i) * step.m; return { lab: step.lab(Math.floor(a / 12), (a % 12) / step.m), w: 0, d: 0, l: 0 }; });
+  chartGames.forEach((g, i) => { bins[Math.floor(all[i] / step.m) - first][g.result === 1 ? 'w' : g.result ? 'd' : 'l']++; });
+  const up = Math.max(...bins.map((b) => b.w + b.d / 2)), dn = Math.max(...bins.map((b) => b.l + b.d / 2));
+  const u = Math.min(20, 170 / (up + dn)), y0 = 18 + up * u, base = y0 + dn * u + 18, H = base + 20, bw = Math.min(24, slot - 6), every = Math.ceil(62 / slot);
+  const seg = (x, near, far, css) => { // flat at the zero line, rounded at the outer end; 1 px kept free on the inner side
+    const s = far < near ? -1 : 1, a = near + s, h = Math.abs(far - a), q = Math.min(4, h, bw / 2);
+    return '<path style="fill:var(' + css + ')" d="M' + x + ' ' + a + 'V' + (far - s * q) + 'Q' + x + ' ' + far + ' ' + (x + q) + ' ' + far + 'H' + (x + bw - q) + 'Q' + (x + bw) + ' ' + far + ' ' + (x + bw) + ' ' + (far - s * q) + 'V' + a + 'Z"/>';
+  };
+  let out = '';
+  bins.forEach((b, i) => {
+    const cx = (i + .5) * slot, x = cx - bw / 2, dh = b.d / 2 * u, N = b.w + b.d + b.l, top = y0 - dh - b.w * u, bot = y0 + dh + b.l * u;
+    if (N) {
+      const tip = b.lab + '\n' + b.w + (b.w === 1 ? ' Sieg' : ' Siege') + ', ' + b.d + ' Remis, ' + b.l + (b.l === 1 ? ' Niederlage' : ' Niederlagen') + '\n' + Math.round((b.w + b.d / 2) / N * 100) + ' % der Punkte';
+      out += '<g tabindex="0" role="img" aria-label="' + tip.replace(/\n/g, ': ') + '" data-tip="' + tip + '"><rect class="hit" x="' + i * slot + '" y="0" width="' + slot + '" height="' + base + '"/>' +
+        (b.d ? '<rect style="fill:var(--muted)" x="' + x + '" y="' + (y0 - dh + .5) + '" width="' + bw + '" height="' + (2 * dh - 1) + '"/>' : '') +
+        (b.w ? seg(x, y0 - dh, top, '--good') + '<text x="' + cx + '" y="' + (top - 5) + '">' + b.w + '</text>' : '') +
+        (b.l ? seg(x, y0 + dh, bot, '--bad') + '<text x="' + cx + '" y="' + (bot + 14) + '">' + b.l + '</text>' : '') + '</g>';
+    }
+    if (i % every === 0) out += '<text x="' + Math.max(cx, 28) + '" y="' + (H - 3) + '">' + b.lab + '</text>';
+  });
+  const key = (c, t) => '<span><i style="background:var(' + c + ')"></i>' + t + '</span>';
+  box.innerHTML = '<h3>Ergebnisse im Zeitverlauf (Partien pro ' + step.name + ')</h3><div class="legend">' + key('--good', 'Siege (oben)') + (bins.some((b) => b.d) ? key('--muted', 'Remis (Mitte)') : '') + key('--bad', 'Niederlagen (unten)') + '</div>' +
+    '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' + out + '<line x1="0" x2="' + n * slot + '" y1="' + y0 + '" y2="' + y0 + '" style="stroke:var(--axis)"/></svg>';
+}
+function showTip(g, x, y) {
+  const t = $('#tip'); if (!g) { t.hidden = true; return; }
+  t.textContent = g.dataset.tip; t.hidden = false;
+  t.style.left = Math.max(6, x + t.offsetWidth + 24 > innerWidth ? x - t.offsetWidth - 20 : x + 20) + 'px'; t.style.top = Math.max(6, y - t.offsetHeight - 10) + 'px';
+}
+
+/* ---------- view ---------- */
+function render() {
+  const { moves, bad } = parseInput($('#moves').value), color = $('#color').value, R = $('#result'), N = $('#next');
+  history.replaceState(null, '', '#' + new URLSearchParams({ z: moves.join(' '), farbe: color }));
+  R.innerHTML = ''; N.innerHTML = ''; showTip(null); $('#save').disabled = true;
+  if (bad) { R.innerHTML = '<p class="err">„' + esc(bad) + '“ ist kein vollständiger Zug. Beispiel: 1.d4 d5 2.c4 Sf6</p>'; return; }
+  if (!st.rec || !st.rec.games.length) return;
+  const pool = st.rec.games.filter((g) => g.std && g.moves && (color === 'both' || g.color === color));
+  let hits = pool, depth = 0; const shown = [];
+  for (; depth < moves.length; depth++) {
+    const h = hits.filter((g) => { const p = g.p || (g.p = g.moves.split(' ')); return p[depth] && same(moves[depth], p[depth].replace(/[x+#=]/g, '')); });
+    if (!h.length) break; hits = h; shown.push(h[0].p[depth]);
+  }
+  if (depth < moves.length) { R.innerHTML = '<p>Keine Partie mit <b>' + esc(line(moves.slice(0, depth + 1))) + '</b>.' + (depth ? ' Bis ' + esc(line(shown)) + ' sind es ' + hits.length + '.' : '') + '</p>'; return; }
+
+  const nx = new Map();
+  for (const g of hits) { const m = g.moves.split(' ')[depth]; if (m) { const e = nx.get(m) || { n: 0, s: 0 }; e.n++; e.s += g.result; nx.set(m, e); } }
+  const list = [...nx].sort((a, b) => b[1].n - a[1].n);
+  if (list.length) N.innerHTML = '<h3>' + (depth ? 'So ging es weiter' : 'Erster Zug') + ' (anklicken zum Vertiefen; Anzahl, Punkte in %)</h3><div class="next">' + list.map(([m, e]) => '<button data-m="' + esc(m) + '">' + (depth % 2 ? '… ' : '') + esc(toDe(m)) + ' <small>' + e.n + ' · ' + Math.round(e.s / e.n * 100) + ' %</small></button>').join('') + '</div>';
+  if (!depth) return;
+
+  const rows = hits.map((g) => ({ g, x: numbers(g) })), of = (r) => rows.filter((q) => q.g.result === r), W = of(1), D = of(0.5), L = of(0);
+  const avg = (rs, f) => { const v = rs.filter((r) => r.x && r.x.n).map((r) => f(r.x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const nf = (v, d) => v == null ? '–' : v.toFixed(d).replace('.', ',');
+  const anal = rows.filter((r) => r.x).length, loc = rows.filter((r) => r.g.src === 'lokal').length;
+  const title = line(shown) + ' – meine Partien' + (color === 'white' ? ' mit Weiß' : color === 'black' ? ' mit Schwarz' : '');
+  R.innerHTML = '<h2>' + esc(title) + '</h2><p>' + rows.length + (rows.length === 1 ? ' Partie: ' : ' Partien: ') + W.length + ' gewonnen, ' + D.length + ' remis, ' + L.length + ' verloren (' + Math.round((W.length + D.length / 2) / rows.length * 100) + ' % der Punkte).</p>' +
+    (anal ? '<p>Ø Verlust pro Zug: Siege ' + nf(avg(W, (x) => x.avg), 0) + ' cp, Niederlagen ' + nf(avg(L, (x) => x.avg), 0) + ' cp. Ø grobe Fehler pro Partie: Siege ' + nf(avg(W, (x) => x.cnt[2]), 1) + ', Niederlagen ' + nf(avg(L, (x) => x.cnt[2]), 1) + '.</p>' : '') +
+    '<div id="chart"></div><div class="scroll"><table><thead><tr><th>Datum</th><th>Ergebnis</th>' + (color === 'both' ? '<th>Farbe</th>' : '') + '<th>Gegner (Elo)</th><th>Zeit</th><th class="n">Ø Verlust<br>(cp)</th><th>Ungenau /<br>Fehler / grob</th><th>Schlimmster Zug<br>(Bewertung vorher → nachher)</th><th class="n">Bewertung<br>nach Zug 10</th><th>Analyse</th><th>Partie</th></tr></thead><tbody>' +
+    rows.map(({ g, x }) => { const c = g.result === 1 ? ['w', 'Sieg'] : g.result ? ['d', 'Remis'] : ['l', 'Niederlage'], w = x && x.worst;
+      return '<tr><td>' + new Date(g.t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) + '</td><td class="' + c[0] + '">' + c[1] + '</td>' + (color === 'both' ? '<td>' + (g.color === 'white' ? 'Weiß' : 'Schwarz') + '</td>' : '') + '<td>' + esc(g.opp) + ' (' + (g.elo || '?') + ')</td><td>' + g.tc + '</td><td class="n">' + (x ? nf(x.avg, 0) : '–') + '</td><td>' + (x ? x.cnt.join(' / ') : '–') + '</td><td>' + (w ? '<a href="https://lichess.org/' + g.id + (g.color === 'black' ? '/black' : '') + '#' + (w.i + 1) + '" target="_blank" rel="noopener">' + (Math.floor(w.i / 2) + 1) + (w.i % 2 ? '…' : '.') + esc(toDe(w.san)) + '</a> (' + evTxt(w.b) + ' → ' + evTxt(w.a) + ')' : '–') + '</td><td class="n">' + (x ? evTxt(x.m10) : '–') + '</td><td>' + (g.src || 'keine') + '</td><td><a href="https://lichess.org/' + g.id + (g.color === 'black' ? '/black' : '') + '" target="_blank" rel="noopener">' + g.id + '</a></td></tr>'; }).join('') +
+    '</tbody></table></div><p class="note">Bewertungen aus deiner Sicht in Bauerneinheiten, + ist besser für dich. Gezählt werden nur deine eigenen Züge; Bewertungen sind für den Ø Verlust bei ±10 Bauern gedeckelt. „Schlimmster Zug“ ist der größte Verlust an Gewinnchance. ' + anal + ' von ' + rows.length + ' Partien haben eine Analyse' + (loc ? ', davon ' + loc + ' vom lokalen Stockfish' : '') + '. Gesucht wird nach der exakten Zugfolge, Zugumstellungen zählen nicht mit. Partien gegen die KI und Varianten sind ausgeschlossen.</p>';
+  chartGames = hits; drawChart();
+  $('#save').disabled = false;
+}
+
+/* ---------- events ---------- */
+let timer; $('#moves').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(render, 250); });
+$('#color').addEventListener('change', render);
+$('#user').addEventListener('change', () => loadUser($('#user').value));
+$('#refresh').addEventListener('click', async () => { if (st.rec) update(await localFile()); else loadUser($('#user').value); });
+const barOf = (e) => e.target.closest && e.target.closest('#chart g[data-tip]');
+$('#result').addEventListener('pointermove', (e) => showTip(barOf(e), e.clientX, e.clientY));
+$('#result').addEventListener('pointerleave', () => showTip(null));
+$('#result').addEventListener('focusin', (e) => { const g = barOf(e); if (g) { const b = g.getBoundingClientRect(); showTip(g, b.left, b.top + 20); } });
+$('#result').addEventListener('focusout', () => showTip(null));
+let width = innerWidth; window.addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidth; showTip(null); drawChart(); } });
+const setMoves = (a) => { $('#moves').value = line(a); render(); };
+$('#back').addEventListener('click', () => setMoves(parseInput($('#moves').value).moves.slice(0, -1)));
+$('#next').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setMoves(parseInput($('#moves').value).moves.concat(b.dataset.m)); });
+$('#save').addEventListener('click', () => {
+  const t = $('#result h2').textContent, a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>' + esc(t) + '</title><style>' + $('style').textContent + '</style></head><body><main>' + $('#result').innerHTML + '</main></body></html>'], { type: 'text/html' }));
+  a.download = t.replace(/ – .*/, '').replace(/[^A-Za-z0-9-]+/g, '-') + '.html'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
+/* ---------- start ---------- */
+(async function () {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('z')) $('#moves').value = line((parseInput(h.get('z')).moves));
+  if (['white', 'black', 'both'].includes(h.get('farbe'))) $('#color').value = h.get('farbe');
+  let t = ls('chessTraining.v1'), u = ls('ld.user') || (t && t.settings && t.settings.lichessUser);
+  if (!u && /^http/.test(location.protocol) && !/\.github\.io$/.test(location.hostname)) { try { t = await (await fetch('chess-training-data.json')).json(); u = t.settings.lichessUser; } catch (e) { /* ask for it */ } }
+  $('#user').value = u || ''; loadUser(u || '');
+})();
+})();
+</script>
+</body>
+</html>
